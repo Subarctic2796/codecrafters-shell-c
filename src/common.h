@@ -41,7 +41,7 @@
 #define da_reserve(da, expected_capacity)                                      \
     do {                                                                       \
         if ((expected_capacity) > (da)->cap) {                                 \
-            if ((da)->cap == 0) {                                              \
+            if ((da)->cap < DA_INIT_CAP) {                                     \
                 (da)->cap = DA_INIT_CAP;                                       \
             }                                                                  \
             while ((expected_capacity) > (da)->cap) {                          \
@@ -56,33 +56,14 @@
 // Append an item to a dynamic array
 #define da_append(da, item)                                                    \
     do {                                                                       \
-        if ((da)->cnt >= (da)->cap) {                                          \
-            (da)->cap = (da)->cap < DA_INIT_CAP ? DA_INIT_CAP : (da)->cap * 2; \
-            (da)->items =                                                      \
-                DA_REALLOC((da)->items, (da)->cap * sizeof(*(da)->items));     \
-            if ((da)->items == NULL) {                                         \
-                printf("oh no not enough memory");                             \
-                exit(1);                                                       \
-            }                                                                  \
-        }                                                                      \
+        da_reserve((da), (da)->cnt + 1);                                       \
         (da)->items[(da)->cnt++] = (item);                                     \
     } while (0)
 
 // Append several items to a dynamic array
 #define da_append_many(da, new_items, new_items_count)                         \
     do {                                                                       \
-        if ((da)->cnt + (new_items_count) > (da)->cap) {                       \
-            (da)->cap = (da)->cap < DA_INIT_CAP ? DA_INIT_CAP : (da)->cap * 2; \
-            while ((da)->cnt + (new_items_count) > (da)->cap) {                \
-                (da)->cap *= 2;                                                \
-            }                                                                  \
-            (da)->items =                                                      \
-                DA_REALLOC((da)->items, (da)->cap * sizeof(*(da)->items));     \
-            if ((da)->items == NULL) {                                         \
-                printf("oh no not enough memory");                             \
-                exit(1);                                                       \
-            }                                                                  \
-        }                                                                      \
+        da_reserve((da), (da)->cnt + (new_items_count));                       \
         memcpy((da)->items + (da)->cnt, (new_items),                           \
                (new_items_count) * sizeof(*(da)->items));                      \
         (da)->cnt += (new_items_count);                                        \
@@ -97,7 +78,7 @@ typedef struct {
 } string;
 
 #define strLit(buf, len) ((string){(buf), (len)})
-#define strConst(s)      ((string){(s), sizeof((s))})
+#define strConst(s)      ((string){(s), sizeof((s)) - 1})
 
 // a stringView is just a typedef of string allowing you to use the same methods
 // on it as you would a string but don't need to free it
@@ -109,7 +90,7 @@ typedef struct {
 typedef string stringView;
 
 #define svLit(buf, len) ((stringView){(buf), (len)})
-#define svConst(s)      ((stringView){(s), sizeof((s))})
+#define svConst(s)      ((stringView){(s), sizeof((s)) - 1})
 
 // need to free
 typedef struct {

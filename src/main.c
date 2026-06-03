@@ -11,6 +11,10 @@ int main(int argc, char *argv[]) {
     fgets(input, sizeof(input), stdin);
 
     input[strnlen(input, 1024) - 1] = '\0';
+
+    if (strncmp(input, "exit", 4) == 0) {
+      break;
+    }
     printf("%s: command not found\n", input);
   }
 

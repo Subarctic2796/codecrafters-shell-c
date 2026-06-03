@@ -1,22 +1,28 @@
+#include "common.h"
 #include <stdio.h>
 #include <string.h>
 
 int main(int argc, char *argv[]) {
-  // Flush after every printf
-  setbuf(stdout, NULL);
+    UNUSED(argc);
+    UNUSED(argv);
+    // Flush after every printf
+    setbuf(stdout, NULL);
 
-  char input[1024] = {0};
-  for (;;) {
-    printf("$ ");
-    fgets(input, sizeof(input), stdin);
+    char input[1024] = {0};
+    for (;;) {
+        printf("$ ");
+        if (!fgets(input, sizeof(input), stdin)) break;
 
-    input[strnlen(input, 1024) - 1] = '\0';
+        input[strnlen(input, 1024) - 1] = '\0';
 
-    if (strncmp(input, "exit", 4) == 0) {
-      break;
+        if (strncmp(input, "exit", 4) == 0) {
+            break;
+        } else if (strncmp(input, "echo ", 5) == 0) {
+            printf("%s\n", input + 5);
+        } else {
+            printf("%s: command not found\n", input);
+        }
     }
-    printf("%s: command not found\n", input);
-  }
 
-  return 0;
+    return 0;
 }

@@ -33,6 +33,7 @@ static const stringView BUILTINS[] = {
     svConst("echo"),
     svConst("exit"),
     svConst("type"),
+    svConst("pwd"),
 };
 
 static stringView PATH = {0};
@@ -84,9 +85,11 @@ static void execCmd(const stringViews cmd) {
         break;
     case -1: {
         char *argv[1025] = {0};
+        bool isCustomExe = false;
         if (strncmp("custom_exe_", cmd.items[0].items, 11) == 0) {
             string tmp = stringCopy(cmd.items[0]);
             argv[0] = (char *)tmp.items;
+            isCustomExe = true;
         } else {
             argv[0] = (char *)fpath.items;
         }
@@ -108,6 +111,7 @@ static void execCmd(const stringViews cmd) {
             for (size_t i = 1; i < cmd.cnt; i++) {
                 free(argv[i]);
             }
+            if (isCustomExe) free(argv[0]);
         } break;
         }
     } break;
@@ -119,6 +123,7 @@ static void execCmd(const stringViews cmd) {
         case 0:  /* echo */ printf("%s\n", cmd.items[1].items); break;
         case 1:  /* exit */ exit(0); break;
         case 2:  /* type */ type_builtin(cmd.items[1]); break;
+        case 3:  /* pwd */ printf("%s\n", getcwd(NULL, 0)); break;
         default: UNREACHABLE("somehow got a non builtin"); break;
         }
     } break;

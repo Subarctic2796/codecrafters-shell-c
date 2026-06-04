@@ -26,7 +26,7 @@ $(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(OBJ):
-	mkdir obj
+	[[ -d obj ]] || mkdir obj
 
 clean:
 	$(RM) -r $(BIN) ./$(OBJ)

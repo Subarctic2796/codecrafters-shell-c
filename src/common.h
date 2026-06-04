@@ -47,8 +47,8 @@
             while ((expected_capacity) > (da)->cap) {                          \
                 (da)->cap *= 2;                                                \
             }                                                                  \
-            (da)->items = ((da)->items)DA_REALLOC(                             \
-                (da)->items, (da)->cap * sizeof(*(da)->items));                \
+            (da)->items =                                                      \
+                DA_REALLOC((da)->items, (da)->cap * sizeof(*(da)->items));     \
             assert((da)->items != NULL && "Buy more RAM lol");                 \
         }                                                                      \
     } while (0)

@@ -30,10 +30,8 @@ static stringViews stringViewSplitChar(const stringView s, const char delim) {
 }
 
 static const stringView BUILTINS[] = {
-    svConst("echo"),
-    svConst("exit"),
-    svConst("type"),
-    svConst("pwd"),
+    svConst("echo"), svConst("exit"), svConst("type"),
+    svConst("pwd"),  svConst("cd"),
 };
 
 static stringView PATH = {0};
@@ -120,10 +118,16 @@ static void execCmd(const stringViews cmd) {
         // an exit code of some sort
         int builtinIdx = type;
         switch (builtinIdx) {
-        case 0:  /* echo */ printf("%s\n", cmd.items[1].items); break;
-        case 1:  /* exit */ exit(0); break;
-        case 2:  /* type */ type_builtin(cmd.items[1]); break;
-        case 3:  /* pwd */ printf("%s\n", getcwd(NULL, 0)); break;
+        case 0: /* echo */ printf("%s\n", cmd.items[1].items); break;
+        case 1: /* exit */ exit(0); break;
+        case 2: /* type */ type_builtin(cmd.items[1]); break;
+        case 3: /* pwd */ printf("%s\n", getcwd(NULL, 0)); break;
+        case 4: /* cd */ {
+            if (chdir(cmd.items[1].items) != 0) {
+                printf("cd: %s: No such file or directory\n",
+                       cmd.items[1].items);
+            }
+        } break;
         default: UNREACHABLE("somehow got a non builtin"); break;
         }
     } break;

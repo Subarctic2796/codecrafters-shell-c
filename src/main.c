@@ -34,6 +34,7 @@ static const stringView BUILTINS[] = {
     svConst("pwd"),  svConst("cd"),
 };
 
+static stringView HOME = {0};
 static stringView PATH = {0};
 static stringViews PATH_ARR = {0};
 
@@ -123,9 +124,11 @@ static void execCmd(const stringViews cmd) {
         case 2: /* type */ type_builtin(cmd.items[1]); break;
         case 3: /* pwd */ printf("%s\n", getcwd(NULL, 0)); break;
         case 4: /* cd */ {
-            if (chdir(cmd.items[1].items) != 0) {
-                printf("cd: %s: No such file or directory\n",
-                       cmd.items[1].items);
+            stringView pathSV = cmd.items[1];
+            const char *path = pathSV.items;
+            if (stringsEqual(pathSV, svConst("~"))) path = HOME.items;
+            if (chdir(path) != 0) {
+                printf("cd: %s: No such file or directory\n", path);
             }
         } break;
         default: UNREACHABLE("somehow got a non builtin"); break;
@@ -142,6 +145,9 @@ int main(int argc, char *argv[]) {
     // Flush after every printf
     setbuf(stdout, NULL);
 
+    // get HOME env var
+    const char *homeBuf = getenv("HOME");
+    HOME = svLit(homeBuf, strnlen(homeBuf, PATH_MAX));
     // get PATH env var
     const char *pathBuf = getenv("PATH");
     if (pathBuf == NULL) {

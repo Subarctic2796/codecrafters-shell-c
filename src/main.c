@@ -1,49 +1,76 @@
 #include <linux/limits.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <stdbool.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include "common.h"
+#include "parser.h"
+
+stringView HOME = {0};
+stringView PATH = {0};
+stringViews PATH_ARR = {0};
+
+// the cmd string
+char COMMAND_BUFFER[COMMAND_BUFFER_MAX] = {0};
+stringView COMMAND_BUFFER_SV = {COMMAND_BUFFER, 0};
+// the cmd
+char *COMMAND[1025] = {0};
+stringView COMMAND_ARR_BUFFER[1025] = {0};
+stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
+
+typedef int (*BuiltinFn)(const stringViews cmd);
 
 typedef struct {
-    stringView *items;
-    size_t cnt, cap;
-} stringViews;
+    stringView name;
+    BuiltinFn fn;
+} Builtin;
 
-static stringViews stringViewSplitChar(const stringView s, const char delim) {
-    stringViews svs = {0};
-    stringView sv = (stringView)s;
-    while (sv.cnt != 0) {
-        size_t i = 0;
-        while (i < sv.cnt && sv.items[i] != delim) {
-            i++;
-        }
-        da_append(&svs, svLit(sv.items, i));
+#define BUILTIN(name, fn) {svConst(name), fn}
 
-        if (i < sv.cnt) i++;
-        sv.cnt -= i;
-        sv.items += i;
+static int typeBuiltin(const stringViews cmd);
+
+static int echoBuiltin(const stringViews cmd) {
+    for (size_t i = 0; i < cmd.cnt - 1; i++) {
+        stringView s = cmd.items[i];
+        printf("%.*s", (int)s.cnt, s.items);
+        if (i != cmd.cnt - 1) putchar(' ');
     }
-    return svs;
+    puts("");
+    return 0;
 }
 
-static const stringView BUILTINS[] = {
-    svConst("echo"), svConst("exit"), svConst("type"),
-    svConst("pwd"),  svConst("cd"),
-};
+static int exitBuiltin(const stringViews cmd) {
+    UNUSED(cmd);
+    exit(0);
+    return 0;
+}
 
-static stringView HOME = {0};
-static stringView PATH = {0};
-static stringViews PATH_ARR = {0};
+static int pwdBuiltin(const stringViews cmd) {
+    UNUSED(cmd);
+    puts(getcwd(NULL, 0));
+    return 0;
+}
+
+static int cdBuiltin(const stringViews cmd) {
+    const char *path = cmd.items[0].items;
+    if (chdir(path) != 0) {
+        printf("cd: %s: No such file or directory\n", path);
+    }
+    return 0;
+}
+
+static const Builtin BUILTINS[] = {
+    BUILTIN("echo", echoBuiltin), BUILTIN("exit", exitBuiltin),
+    BUILTIN("type", typeBuiltin), BUILTIN("pwd", pwdBuiltin),
+    BUILTIN("cd", cdBuiltin),
+};
 
 // if arg is a builtin return the index
 // if arg is in the PATH return -1, and sets fpath to the path
 // if arg is not found return -2
-static int typeX_builtin(const stringView arg, stringView *fpath) {
+static int typeXBuiltin(const stringView arg, stringView *fpath) {
     for (size_t i = 0; i < ARRAY_LEN(BUILTINS); i++) {
-        if (stringsEqual(arg, BUILTINS[i])) return i;
+        if (stringsEqual(arg, BUILTINS[i].name)) return i;
     }
     for (size_t i = 0; i < PATH_ARR.cnt; i++) {
         stringView dir = PATH_ARR.items[i];
@@ -57,10 +84,11 @@ static int typeX_builtin(const stringView arg, stringView *fpath) {
     return -2;
 }
 
-static void type_builtin(const stringView arg) {
+static int typeBuiltin(const stringViews cmd) {
     static char FPATH_BUF[PATH_MAX] = {0};
     stringView fpath = svLit(FPATH_BUF, 0);
-    int type = typeX_builtin(arg, &fpath);
+    const stringView arg = cmd.items[0];
+    int type = typeXBuiltin(arg, &fpath);
     switch (type) {
     case -2: printf("%.*s: not found\n", (int)arg.cnt, arg.items); break;
     case -1:
@@ -70,12 +98,14 @@ static void type_builtin(const stringView arg) {
         printf("%.*s is a shell builtin\n", (int)arg.cnt, arg.items);
         break;
     }
+    return 0;
 }
 
-static void execCmd(const stringViews cmd) {
+static void execCmd() {
+    stringViews cmd = COMMAND_ARR;
     char FPATH_BUF[PATH_MAX] = {0};
     stringView fpath = svLit(FPATH_BUF, 0);
-    int type = typeX_builtin(cmd.items[0], &fpath);
+    int type = typeXBuiltin(cmd.items[0], &fpath);
 
     switch (type) {
     case -2:
@@ -83,96 +113,75 @@ static void execCmd(const stringViews cmd) {
                cmd.items[0].items);
         break;
     case -1: {
-        char *argv[1025] = {0};
-        bool isCustomExe = false;
-        if (strncmp("custom_exe_", cmd.items[0].items, 11) == 0) {
-            string tmp = stringCopy(cmd.items[0]);
-            argv[0] = (char *)tmp.items;
-            isCustomExe = true;
-        } else {
-            argv[0] = (char *)fpath.items;
-        }
         pid_t pid = fork();
         switch (pid) {
         case -1: perror("fork"); exit(EXIT_FAILURE);
         case 0:  { // child
-                  // make cmd into a form that execvp will accept
-            for (size_t i = 1; i < cmd.cnt; i++) {
-                string tmp = stringCopy(cmd.items[i]);
-                argv[i] = (char *)tmp.items;
-            }
-            argv[cmd.cnt] = NULL;
-
-            execvp(fpath.items, argv);
+            execvp(fpath.items, COMMAND);
         } break;
         default: { // parent
             waitpid(pid, NULL, 0);
-            for (size_t i = 1; i < cmd.cnt; i++) {
-                free(argv[i]);
-            }
-            if (isCustomExe) free(argv[0]);
         } break;
         }
     } break;
     default: {
-        // TODO: do all of these commands properly and return
-        // an exit code of some sort
-        int builtinIdx = type;
-        switch (builtinIdx) {
-        case 0: /* echo */ printf("%s\n", cmd.items[1].items); break;
-        case 1: /* exit */ exit(0); break;
-        case 2: /* type */ type_builtin(cmd.items[1]); break;
-        case 3: /* pwd */ printf("%s\n", getcwd(NULL, 0)); break;
-        case 4: /* cd */ {
-            stringView pathSV = cmd.items[1];
-            const char *path = pathSV.items;
-            if (stringsEqual(pathSV, svConst("~"))) path = HOME.items;
-            if (chdir(path) != 0) {
-                printf("cd: %s: No such file or directory\n", path);
-            }
-        } break;
-        default: UNREACHABLE("somehow got a non builtin"); break;
-        }
+        const stringViews cmd_ = {cmd.items + 1, cmd.cnt - 1, cmd.cap};
+        BuiltinFn fn = BUILTINS[type].fn;
+        fn(cmd_);
     } break;
     }
 }
 
-int main(int argc, char *argv[]) {
+static inline void expandCmd(Parser *p, const stringView s) {
+    // parse command line
+    parse(p, s);
+    // command : echo 'shell     example' 'script''world' test''hello
+    // Expected: shell     example scriptworld testhello
+    // Received: shell     example scriptworld tes
+}
+
+static inline void setupShell(int argc, char *argv[]) {
     UNUSED(argc);
     UNUSED(argv);
 
-    // SETUP STUFF
     // Flush after every printf
     setbuf(stdout, NULL);
 
-    // get HOME env var
-    const char *homeBuf = getenv("HOME");
-    HOME = svLit(homeBuf, strnlen(homeBuf, PATH_MAX));
-    // get PATH env var
-    const char *pathBuf = getenv("PATH");
-    if (pathBuf == NULL) {
-        fprintf(stderr, "PATH environment variable is not set\n");
-        exit(1);
-    }
-    PATH = svLit(pathBuf, strnlen(pathBuf, PATH_MAX));
-    PATH_ARR = stringViewSplitChar(PATH, ':');
+    // get env vars
+    HOME = svFromCstrN(getenv("HOME"), PATH_MAX);
+    PATH = svFromCstrN(getenv("PATH"), PATH_MAX);
+    PATH_ARR = svSplitChar(PATH, ':');
+}
 
+static inline stringView makeCmdSv(char input[1024]) {
+    int len = strnlen(input, 1024) - 1;
+    if (len == 0) return (stringView){0};
+    input[len] = '\0';
+    stringView ret = svTrim(svLit(input, len));
+    ((char *)ret.items + ret.cnt)[0] = '\0';
+    return ret;
+}
+
+int main(int argc, char *argv[]) {
+    setupShell(argc, argv);
+
+    Parser PARSER = {0};
     char input[1024] = {0};
     for (;;) {
         printf("$ ");
-        if (!fgets(input, sizeof(input), stdin)) break;
+        if (!fgets(input, sizeof(input), stdin)) {
+            puts("");
+            break;
+        }
 
-        int len = strnlen(input, 1024) - 1;
-        if (len == 0) continue;
-        input[len] = '\0';
+        stringView CMD_SV = makeCmdSv(input);
+        if (CMD_SV.cnt == 0) continue;
+        expandCmd(&PARSER, CMD_SV);
 
-        stringView CMD_SV = svLit(input, len);
-        stringViews CMD = stringViewSplitChar(CMD_SV, ' ');
-
-        execCmd(CMD);
+        execCmd();
     }
 
     da_free(PATH_ARR);
 
-    return 0;
+    return EXIT_SUCCESS;
 }

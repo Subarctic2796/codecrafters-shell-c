@@ -5,6 +5,7 @@
 // [nob.h](https://github.com/tsoding/nob.h)
 
 #include <assert.h>
+#include <ctype.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -69,6 +70,13 @@
         (da)->cnt += (new_items_count);                                        \
     } while (0)
 
+#define da_remove_unordered(da, i)                                             \
+    do {                                                                       \
+        size_t j = (i);                                                        \
+        assert(j < (da)->cnt);                                                 \
+        (da)->items[j] = (da)->items[--(da)->cnt];                             \
+    } while (0)
+
 #define free_string(s) free((void *)(s).items)
 
 // need to free
@@ -91,6 +99,67 @@ typedef string stringView;
 
 #define svLit(buf, len) ((stringView){(buf), (len)})
 #define svConst(s)      ((stringView){(s), sizeof((s)) - 1})
+
+typedef struct {
+    stringView *items;
+    size_t cnt, cap;
+} stringViews;
+
+static inline stringViews svSplitChar(const stringView s, const char delim) {
+    stringViews svs = {NULL, 0, 0};
+    stringView sv = (stringView)s;
+    while (sv.cnt != 0) {
+        size_t i = 0;
+        while (i < sv.cnt && sv.items[i] != delim) {
+            i++;
+        }
+
+        if (svs.cnt + 1 > svs.cap) {
+            if (svs.cap < 16) svs.cap = 16;
+            while (svs.cnt + 1 > svs.cap) {
+                svs.cap *= 2;
+            }
+            svs.items =
+                (stringView *)realloc(svs.items, svs.cap * sizeof(*svs.items));
+            assert(svs.items != NULL && "Buy more RAM lol");
+        }
+
+        svs.items[svs.cnt++] = svLit(sv.items, i);
+
+        if (i < sv.cnt) i++;
+        sv.cnt -= i;
+        sv.items += i;
+    }
+    return svs;
+}
+
+static inline stringView svTrimRight(stringView s) {
+    size_t i = 0;
+    while (i < s.cnt && isspace(s.items[s.cnt - 1 - i])) {
+        i++;
+    }
+    return svLit(s.items, s.cnt - i);
+}
+
+static inline stringView svTrimLeft(stringView s) {
+    size_t i = 0;
+    while (i < s.cnt && isspace(s.items[i])) {
+        i++;
+    }
+    return svLit(s.items + i, s.cnt - i);
+}
+
+static inline stringView svTrim(stringView s) {
+    return svTrimLeft(svTrimRight(s));
+}
+
+static inline stringView svFromCstr(const char *s) {
+    return (stringView){s, strlen(s)};
+}
+
+static inline stringView svFromCstrN(const char *s, int n) {
+    return (stringView){s, strnlen(s, n)};
+}
 
 // need to free
 typedef struct {
@@ -154,7 +223,7 @@ static inline string stringFromFormat(const char *fmt, ...) {
     return (string){buf, n};
 }
 
-static inline int sb_appendf(stringBuilder *sb, const char *fmt, ...) {
+static inline int sbAppendf(stringBuilder *sb, const char *fmt, ...) {
     va_list args;
 
     va_start(args, fmt);
@@ -193,7 +262,7 @@ static inline int sb_appendf(stringBuilder *sb, const char *fmt, ...) {
 static inline string readFile(const char *path) {
     FILE *f = fopen(path, "r");
     if (f == NULL) {
-        return (string){0};
+        return (string){NULL, 0};
     }
 
     fseek(f, 0L, SEEK_END);
@@ -228,5 +297,7 @@ static inline uint32_t hashBits(uint64_t hash) {
     hash = hash ^ (hash >> 22);
     return (uint32_t)(hash & 0x3fffffff);
 }
+
+#define COMMAND_BUFFER_MAX 1024 * 1024
 
 #endif // INCLUDE_MYLIB_MYLIB_H_

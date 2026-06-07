@@ -1,0 +1,58 @@
+#ifndef INCLUDE_SRC_LEXER_H_
+#define INCLUDE_SRC_LEXER_H_
+
+#include "common.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+
+typedef enum {
+    TOKEN_ERROR,
+    TOKEN_SPACE,
+    TOKEN_IDENT,
+    TOKEN_SINGLE_QUOTE,
+    TOKEN_EOF,
+} TokenType;
+
+static inline const char *TokenTypeString(const TokenType t) {
+    static const char *strings[] = {
+        "TOKEN_ERROR",        "TOKEN_SPACE", "TOKEN_IDENT",
+        "TOKEN_SINGLE_QUOTE", "TOKEN_EOF",
+    };
+    return strings[t];
+}
+
+typedef struct {
+    TokenType type;
+    union {
+        struct {
+            const char *items;
+            size_t cnt;
+        };
+        stringView lexeme;
+    };
+} Token;
+
+typedef struct {
+    Token *items;
+    size_t cnt, cap;
+} Tokens;
+
+static inline void printToken(const Token t) {
+    printf("%s '%.*s'", TokenTypeString(t.type), (int)t.cnt, t.items);
+}
+
+typedef struct {
+    const char *start;
+    const char *cur;
+} Lexer;
+
+static inline void initLexer(Lexer *l, const stringView src) {
+    l->start = src.items;
+    l->cur = src.items;
+}
+
+Token scanToken(Lexer *l);
+void scanTokens(Lexer *l, Tokens *tokens, const stringView src);
+
+#endif // INCLUDE_SRC_LEXER_H_

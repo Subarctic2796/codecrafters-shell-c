@@ -1,0 +1,78 @@
+#include "lexer.h"
+#include "common.h"
+
+static inline bool isAtEnd(const Lexer *l) { return *l->cur == '\0'; }
+static inline char advance(Lexer *l) { return *(l->cur++); }
+static inline char peek(const Lexer *l) { return *l->cur; }
+// static inline char peekNext(const Lexer *l) { return isAtEnd(l) ? '\0' :
+// l->cur[1];
+// }
+
+// static inline bool match(Lexer *l, char expected) {
+//     if (isAtEnd(l)) return false;
+//     if (*l->cur != expected) return false;
+//     l->cur++;
+//     return true;
+// }
+
+static inline Token makeToken(const Lexer *l, TokenType type) {
+    switch (type) {
+    case TOKEN_SINGLE_QUOTE:
+        return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 2}};
+    case TOKEN_SPACE:
+    case TOKEN_IDENT:
+    case TOKEN_EOF:
+        return (Token){type, .lexeme = {l->start, l->cur - l->start}};
+    case TOKEN_ERROR:
+    default:
+        UNREACHABLE(
+            "should call errorToken if you want to make an error token");
+        return (Token){0};
+    }
+}
+
+static inline Token errorToken(const Lexer *l, stringView msg) {
+    UNUSED(l);
+    return (Token){TOKEN_ERROR, .lexeme = {msg.items, msg.cnt}};
+}
+
+Token scanToken(Lexer *l) {
+    l->start = l->cur;
+
+    if (isAtEnd(l)) return makeToken(l, TOKEN_EOF);
+
+    char c = advance(l);
+    if (isspace(c)) {
+        while (isspace(peek(l)) && !isAtEnd(l)) {
+            advance(l);
+        }
+        return makeToken(l, TOKEN_SPACE);
+    }
+
+    switch (c) {
+    case '\'': {
+        while (peek(l) != '\'' && !isAtEnd(l)) {
+            advance(l);
+        }
+        if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
+        // closing quote
+        advance(l);
+        return makeToken(l, TOKEN_SINGLE_QUOTE);
+    }
+    default: {
+        while (!isspace(peek(l)) && peek(l) != '\'' && !isAtEnd(l)) {
+            advance(l);
+        }
+        return makeToken(l, TOKEN_IDENT);
+    }
+    }
+}
+
+void scanTokens(Lexer *l, Tokens *tokens, const stringView src) {
+    initLexer(l, src);
+    tokens->cnt = 0;
+    for (Token tok = scanToken(l); tok.type != TOKEN_EOF; tok = scanToken(l)) {
+        da_append(tokens, tok);
+    }
+    da_append(tokens, ((Token){TOKEN_EOF, .lexeme = {NULL, 0}}));
+}

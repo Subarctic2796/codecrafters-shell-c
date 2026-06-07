@@ -20,7 +20,7 @@ release: clean
 release: build
 
 build: $(OBJS)
-	$(CC) $(CFLAGS) -o $(BIN) $< $(LIBS)
+	$(CC) $(CFLAGS) -o $(BIN) $(OBJS) $(LIBS)
 
 $(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
 	$(CC) $(CFLAGS) -c $< -o $@

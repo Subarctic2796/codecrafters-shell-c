@@ -6,6 +6,10 @@
 #include "common.h"
 #include "parser.h"
 
+#ifdef DEBUG
+#include "lexer.h"
+#endif /* ifdef DEBUG */
+
 stringView HOME = {0};
 stringView PATH = {0};
 stringViews PATH_ARR = {0};
@@ -17,6 +21,23 @@ stringView COMMAND_BUFFER_SV = {COMMAND_BUFFER, 0};
 char *COMMAND[1025] = {0};
 stringView COMMAND_ARR_BUFFER[1025] = {0};
 stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
+
+#ifdef DEBUG
+static inline void printCOMMAND() {
+    for (size_t i = 0; i < COMMAND_BUFFER_SV.cnt; i++) {
+        char c = COMMAND_BUFFER_SV.items[i];
+        putchar(c == '\0' ? '#' : c);
+    }
+    putchar('\n');
+}
+
+static inline void printCOMMAND_ARR() {
+    for (size_t i = 0; i < COMMAND_ARR.cnt - 1; i++) {
+        stringView s = COMMAND_ARR.items[i];
+        printf("%05zu [%03zu %s]\n", i, s.cnt, s.items);
+    }
+}
+#endif /* ifdef DEBUG */
 
 typedef int (*BuiltinFn)(const stringViews cmd);
 
@@ -135,6 +156,21 @@ static void execCmd() {
 static inline void expandCmd(Parser *p, const stringView s) {
     // parse command line
     parse(p, s);
+
+    // command : echo \'\"hello test\"\'
+    // Expected: '"hello test"'
+    // Received: test"'
+
+#ifdef DEBUG
+    Lexer *lex = (Lexer *)((uint8_t *)p + 8);
+    initLexer(lex, s);
+    for (Token t = scanToken(lex); t.type != TOKEN_EOF; t = scanToken(lex)) {
+        printToken(t);
+        putchar('\n');
+    }
+    printCOMMAND();
+    printCOMMAND_ARR();
+#endif // DEBUG
 }
 
 static inline void setupShell(int argc, char *argv[]) {
@@ -162,7 +198,9 @@ static inline stringView makeCmdSv(char input[1024]) {
 int main(int argc, char *argv[]) {
     setupShell(argc, argv);
 
-    Parser PARSER = {0};
+    // Parser PARSER = {0};
+    uint8_t PARSER_BUF[PARSER_SIZE_BYTES] = {0};
+    Parser *PARSER = (Parser *)PARSER_BUF;
     char input[1024] = {0};
     for (;;) {
         printf("$ ");
@@ -173,7 +211,7 @@ int main(int argc, char *argv[]) {
 
         stringView CMD_SV = makeCmdSv(input);
         if (CMD_SV.cnt == 0) continue;
-        expandCmd(&PARSER, CMD_SV);
+        expandCmd(PARSER, CMD_SV);
 
         execCmd();
     }

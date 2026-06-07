@@ -4,19 +4,9 @@
 #include "common.h"
 #include "lexer.h"
 
-extern stringView HOME;
-extern char COMMAND_BUFFER[COMMAND_BUFFER_MAX];
-extern stringView COMMAND_BUFFER_SV;
-extern char *COMMAND[1025];
-extern stringView COMMAND_ARR_BUFFER[1025];
-extern stringViews COMMAND_ARR;
+#define PARSER_SIZE_BYTES 72
 
-typedef struct {
-    bool hadError, panicMode;
-    int offset;
-    Lexer lexer;
-    Token prv, cur;
-} Parser;
+typedef struct Parser Parser;
 
 bool parse(Parser *p, const stringView src);
 

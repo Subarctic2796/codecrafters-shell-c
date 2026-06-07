@@ -2,20 +2,37 @@
 #include "common.h"
 #include "lexer.h"
 
+extern stringView HOME;
+extern char COMMAND_BUFFER[COMMAND_BUFFER_MAX];
+extern stringView COMMAND_BUFFER_SV;
+extern char *COMMAND[1025];
+extern stringView COMMAND_ARR_BUFFER[1025];
+extern stringViews COMMAND_ARR;
+
+typedef struct Parser {
+    bool hadError, panicMode;
+    int offset;
+    Lexer lexer;
+    Token prv, cur;
+} Parser;
+
+static_assert(PARSER_SIZE_BYTES == sizeof(Parser), "Parse changed size");
+
 static void errorAt(Parser *p, Token tok, const char *msg) {
     if (p->panicMode) return;
     p->panicMode = true;
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wswitch-enum"
     switch (tok.type) {
     case TOKEN_EOF:   fprintf(stderr, "Error at end: %s\n", msg); break;
     case TOKEN_ERROR: fprintf(stderr, "Error: %s\n", msg); break;
-    case TOKEN_SPACE:
-    case TOKEN_IDENT:
-    case TOKEN_DOUBLE_QUOTE:
-    case TOKEN_SINGLE_QUOTE:
     default:
         fprintf(stderr, "Error at '%.*s': %s\n", (int)tok.cnt, tok.items, msg);
         break;
     }
+#pragma GCC diagnostic pop
+
     p->hadError = true;
 }
 
@@ -112,24 +129,36 @@ bool parse(Parser *p, const stringView src) {
         } else if (match(p, TOKEN_IDENT)) {
             Token ident = p->prv;
             int n = 0;
+            const char *start = COMMAND_BUFFER + p->offset;
             if (stringsEqual(ident.lexeme, svConst("~"))) {
                 n = emitString(p, HOME);
             } else {
                 n = emitToken(p, ident);
             }
 
+            p->offset += n;
+
+            while (check(p, TOKEN_IDENT) && !check(p, TOKEN_EOF)) {
+                advance(p);
+                int tn = emitToken(p, p->prv);
+                p->offset += tn;
+                n += tn;
+            }
+
             if (ignoredQuote) {
                 COMMAND_ARR.items[COMMAND_ARR.cnt - 1].cnt += n;
                 ignoredQuote = false;
             } else {
-                addCommand(p, svLit(COMMAND_BUFFER + p->offset, n));
+                addCommand(p, svLit(start, n));
             }
-            p->offset += n;
+            // p->offset += n;
             COMMAND_BUFFER_SV.cnt += n;
         } else if (match(p, TOKEN_DOUBLE_QUOTE)) {
             ignoredQuote = parseQuoting(p, TOKEN_DOUBLE_QUOTE);
         } else if (match(p, TOKEN_SINGLE_QUOTE)) {
             ignoredQuote = parseQuoting(p, TOKEN_SINGLE_QUOTE);
+        } else {
+            TODO(TokenTypeString(p->prv.type));
         }
     }
     COMMAND_BUFFER[COMMAND_BUFFER_SV.cnt++] = '\0';

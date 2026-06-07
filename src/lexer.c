@@ -20,6 +20,9 @@ static inline Token makeToken(const Lexer *l, TokenType type) {
     case TOKEN_DOUBLE_QUOTE:
     case TOKEN_SINGLE_QUOTE:
         return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 2}};
+    case TOKEN_ESCAPED_CHAR:
+        return (Token){TOKEN_IDENT,
+                       .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
     case TOKEN_SPACE:
     case TOKEN_IDENT:
     case TOKEN_EOF:
@@ -37,6 +40,16 @@ static inline Token errorToken(const Lexer *l, stringView msg) {
     return (Token){TOKEN_ERROR, .lexeme = {msg.items, msg.cnt}};
 }
 
+static inline Token makeQuote(Lexer *l, char c) {
+    while (peek(l) != c && !isAtEnd(l)) {
+        advance(l);
+    }
+    if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
+    // closing quote
+    advance(l);
+    return makeToken(l, c == '"' ? TOKEN_DOUBLE_QUOTE : TOKEN_SINGLE_QUOTE);
+}
+
 Token scanToken(Lexer *l) {
     l->start = l->cur;
 
@@ -51,39 +64,26 @@ Token scanToken(Lexer *l) {
     }
 
     switch (c) {
-    case '\'': {
-        while (peek(l) != '\'' && !isAtEnd(l)) {
-            advance(l);
-        }
-        if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
-        // closing quote
+    case '\'':
+    case '"':  return makeQuote(l, c);
+    case '\\':
+        // add the next character
         advance(l);
-        return makeToken(l, TOKEN_SINGLE_QUOTE);
-    }
-    case '"': {
-        while (peek(l) != '"' && !isAtEnd(l)) {
-            advance(l);
-        }
-        if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
-        // closing quote
-        advance(l);
-        return makeToken(l, TOKEN_DOUBLE_QUOTE);
-    }
+        return makeToken(l, TOKEN_ESCAPED_CHAR);
     default: {
-        while (!isspace(peek(l)) && peek(l) != '\'' && peek(l) != '"' &&
-               !isAtEnd(l)) {
+        bool stop = false;
+        while (!isAtEnd(l)) {
+            char pk = peek(l);
+            if (isspace(pk)) break;
+            switch (pk) {
+            case '\'':
+            case '"':
+            case '\\': stop = true; break;
+            }
+            if (stop) break;
             advance(l);
         }
         return makeToken(l, TOKEN_IDENT);
     }
     }
-}
-
-void scanTokens(Lexer *l, Tokens *tokens, const stringView src) {
-    initLexer(l, src);
-    tokens->cnt = 0;
-    for (Token tok = scanToken(l); tok.type != TOKEN_EOF; tok = scanToken(l)) {
-        da_append(tokens, tok);
-    }
-    da_append(tokens, ((Token){TOKEN_EOF, .lexeme = {NULL, 0}}));
 }

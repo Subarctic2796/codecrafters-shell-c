@@ -157,10 +157,6 @@ static inline void expandCmd(Parser *p, const stringView s) {
     // parse command line
     parse(p, s);
 
-    // command : echo \'\"hello test\"\'
-    // Expected: '"hello test"'
-    // Received: test"'
-
 #ifdef DEBUG
     Lexer *lex = (Lexer *)((uint8_t *)p + 8);
     initLexer(lex, s);

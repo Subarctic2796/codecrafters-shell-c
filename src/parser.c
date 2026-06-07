@@ -145,13 +145,19 @@ bool parse(Parser *p, const stringView src) {
                 n += tn;
             }
 
+            if (check(p, TOKEN_SINGLE_QUOTE) && p->cur.cnt != 0) {
+                advance(p);
+                int tn = emitToken(p, p->prv);
+                p->offset += tn;
+                n += tn;
+            }
+
             if (ignoredQuote) {
                 COMMAND_ARR.items[COMMAND_ARR.cnt - 1].cnt += n;
                 ignoredQuote = false;
             } else {
                 addCommand(p, svLit(start, n));
             }
-            // p->offset += n;
             COMMAND_BUFFER_SV.cnt += n;
         } else if (match(p, TOKEN_DOUBLE_QUOTE)) {
             ignoredQuote = parseQuoting(p, TOKEN_DOUBLE_QUOTE);

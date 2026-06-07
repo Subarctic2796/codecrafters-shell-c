@@ -10,6 +10,7 @@ static void errorAt(Parser *p, Token tok, const char *msg) {
     case TOKEN_ERROR: fprintf(stderr, "Error: %s\n", msg); break;
     case TOKEN_SPACE:
     case TOKEN_IDENT:
+    case TOKEN_DOUBLE_QUOTE:
     case TOKEN_SINGLE_QUOTE:
     default:
         fprintf(stderr, "Error at '%.*s': %s\n", (int)tok.cnt, tok.items, msg);
@@ -70,6 +71,28 @@ static inline void addCommand(const Parser *p, const stringView cmd) {
     COMMAND[COMMAND_ARR.cnt - 1] = (char *)cmd.items;
 }
 
+// do double or single quote
+// returns true if need to ignore quoting
+static bool parseQuoting(Parser *p, TokenType type) {
+    Token quoted = p->prv;
+    if (quoted.cnt == 0) return true;
+
+    const char *start = COMMAND_BUFFER + p->offset;
+    int n = emitToken(p, quoted);
+    p->offset += n;
+
+    while (check(p, type) && !check(p, TOKEN_EOF)) {
+        advance(p);
+        int tn = emitToken(p, p->prv);
+        p->offset += tn;
+        n += tn;
+    }
+
+    addCommand(p, svLit(start, n));
+    COMMAND_BUFFER_SV.cnt += n;
+    return false;
+}
+
 bool parse(Parser *p, const stringView src) {
     COMMAND_BUFFER_SV.cnt = 0;
     COMMAND_ARR.cnt = 0;
@@ -80,12 +103,12 @@ bool parse(Parser *p, const stringView src) {
     initLexer(&p->lexer, src);
 
     advance(p);
-    bool ignoredSingleQuote = false;
+    bool ignoredQuote = false;
     while (!match(p, TOKEN_EOF)) {
         if (match(p, TOKEN_SPACE)) {
             COMMAND_BUFFER[p->offset++] = '\0';
             COMMAND_BUFFER_SV.cnt++;
-            ignoredSingleQuote = false;
+            ignoredQuote = false;
         } else if (match(p, TOKEN_IDENT)) {
             Token ident = p->prv;
             int n = 0;
@@ -95,34 +118,18 @@ bool parse(Parser *p, const stringView src) {
                 n = emitToken(p, ident);
             }
 
-            if (ignoredSingleQuote) {
+            if (ignoredQuote) {
                 COMMAND_ARR.items[COMMAND_ARR.cnt - 1].cnt += n;
-                ignoredSingleQuote = false;
+                ignoredQuote = false;
             } else {
                 addCommand(p, svLit(COMMAND_BUFFER + p->offset, n));
             }
             p->offset += n;
             COMMAND_BUFFER_SV.cnt += n;
+        } else if (match(p, TOKEN_DOUBLE_QUOTE)) {
+            ignoredQuote = parseQuoting(p, TOKEN_DOUBLE_QUOTE);
         } else if (match(p, TOKEN_SINGLE_QUOTE)) {
-            Token quoted = p->prv;
-            if (quoted.cnt == 0) {
-                ignoredSingleQuote = true;
-                continue;
-            }
-
-            const char *start = COMMAND_BUFFER + p->offset;
-            int n = emitToken(p, quoted);
-            p->offset += n;
-
-            while (check(p, TOKEN_SINGLE_QUOTE) && !check(p, TOKEN_EOF)) {
-                advance(p);
-                int tn = emitToken(p, p->prv);
-                p->offset += tn;
-                n += tn;
-            }
-
-            addCommand(p, svLit(start, n));
-            COMMAND_BUFFER_SV.cnt += n;
+            ignoredQuote = parseQuoting(p, TOKEN_SINGLE_QUOTE);
         }
     }
     COMMAND_BUFFER[COMMAND_BUFFER_SV.cnt++] = '\0';

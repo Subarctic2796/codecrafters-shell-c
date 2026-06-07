@@ -11,13 +11,14 @@ typedef enum {
     TOKEN_SPACE,
     TOKEN_IDENT,
     TOKEN_SINGLE_QUOTE,
+    TOKEN_DOUBLE_QUOTE,
     TOKEN_EOF,
 } TokenType;
 
 static inline const char *TokenTypeString(const TokenType t) {
     static const char *strings[] = {
-        "TOKEN_ERROR",        "TOKEN_SPACE", "TOKEN_IDENT",
-        "TOKEN_SINGLE_QUOTE", "TOKEN_EOF",
+        "TOKEN_ERROR",        "TOKEN_SPACE",        "TOKEN_IDENT",
+        "TOKEN_SINGLE_QUOTE", "TOKEN_DOUBLE_QUOTE", "TOKEN_EOF",
     };
     return strings[t];
 }

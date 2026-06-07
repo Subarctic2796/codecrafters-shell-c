@@ -17,6 +17,7 @@ static inline char peek(const Lexer *l) { return *l->cur; }
 
 static inline Token makeToken(const Lexer *l, TokenType type) {
     switch (type) {
+    case TOKEN_DOUBLE_QUOTE:
     case TOKEN_SINGLE_QUOTE:
         return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 2}};
     case TOKEN_SPACE:
@@ -59,8 +60,18 @@ Token scanToken(Lexer *l) {
         advance(l);
         return makeToken(l, TOKEN_SINGLE_QUOTE);
     }
+    case '"': {
+        while (peek(l) != '"' && !isAtEnd(l)) {
+            advance(l);
+        }
+        if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
+        // closing quote
+        advance(l);
+        return makeToken(l, TOKEN_DOUBLE_QUOTE);
+    }
     default: {
-        while (!isspace(peek(l)) && peek(l) != '\'' && !isAtEnd(l)) {
+        while (!isspace(peek(l)) && peek(l) != '\'' && peek(l) != '"' &&
+               !isAtEnd(l)) {
             advance(l);
         }
         return makeToken(l, TOKEN_IDENT);

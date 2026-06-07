@@ -64,9 +64,11 @@ static inline int emitToken(Parser *p, Token tok) {
     return tok.cnt;
 }
 
-// command : echo 'shell     example' 'script''world' test''hello
-// Expected: shell     example scriptworld testhello
-// Received: shell     example scriptworld tes
+static inline void addCommand(const Parser *p, const stringView cmd) {
+    UNUSED(p);
+    da_append(&COMMAND_ARR, cmd);
+    COMMAND[COMMAND_ARR.cnt - 1] = (char *)cmd.items;
+}
 
 bool parse(Parser *p, const stringView src) {
     COMMAND_BUFFER_SV.cnt = 0;
@@ -97,7 +99,7 @@ bool parse(Parser *p, const stringView src) {
                 COMMAND_ARR.items[COMMAND_ARR.cnt - 1].cnt += n;
                 ignoredSingleQuote = false;
             } else {
-                da_append(&COMMAND_ARR, svLit(COMMAND_BUFFER + p->offset, n));
+                addCommand(p, svLit(COMMAND_BUFFER + p->offset, n));
             }
             p->offset += n;
             COMMAND_BUFFER_SV.cnt += n;
@@ -119,17 +121,12 @@ bool parse(Parser *p, const stringView src) {
                 n += tn;
             }
 
-            da_append(&COMMAND_ARR, svLit(start, n));
+            addCommand(p, svLit(start, n));
             COMMAND_BUFFER_SV.cnt += n;
         }
     }
     COMMAND_BUFFER[COMMAND_BUFFER_SV.cnt++] = '\0';
+    addCommand(p, (stringView){0});
 
-    da_append(&COMMAND_ARR, ((stringView){0}));
-
-    // TODO: add the pointers while building the command line
-    for (size_t i = 0; i < COMMAND_ARR.cnt; i++) {
-        COMMAND[i] = (char *)COMMAND_ARR.items[i].items;
-    }
     return !p->hadError;
 }

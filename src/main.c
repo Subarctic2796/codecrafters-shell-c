@@ -135,9 +135,6 @@ static void execCmd() {
 static inline void expandCmd(Parser *p, const stringView s) {
     // parse command line
     parse(p, s);
-    // command : echo 'shell     example' 'script''world' test''hello
-    // Expected: shell     example scriptworld testhello
-    // Received: shell     example scriptworld tes
 }
 
 static inline void setupShell(int argc, char *argv[]) {

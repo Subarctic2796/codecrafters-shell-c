@@ -212,11 +212,29 @@ bool parse(Parser *p, const stringView src) {
             Token redirect = p->prv;
             bool isStdout = stringsEqual(redirect.lexeme, svConst(">>")) ||
                             stringsEqual(redirect.lexeme, svConst("1>>"));
-            UNUSED(isStdout);
+
             if (check(p, TOKEN_EOF)) {
                 error(p, "expected file name after redirect");
             }
-            TODO("double redirect");
+            match(p, TOKEN_SPACE);
+
+            advance(p);
+            Token file = p->prv;
+
+            size_t len = unescapeString(file.lexeme, NULL);
+            if (isStdout) {
+                REDIRECTS.stdoutAppend = true;
+                da_reserve(&REDIRECTS.stdoutFile, len + 1);
+                unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
+                REDIRECTS.stdoutFile.cnt = len;
+                da_append(&REDIRECTS.stdoutFile, '\0');
+            } else {
+                REDIRECTS.stderrAppend = true;
+                da_reserve(&REDIRECTS.stderrFile, len + 1);
+                unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
+                REDIRECTS.stderrFile.cnt = len;
+                da_append(&REDIRECTS.stderrFile, '\0');
+            }
         } else if (match(p, TOKEN_SINGLE_REDIRECT)) {
             Token redirect = p->prv;
             bool isStdout = stringsEqual(redirect.lexeme, svConst(">")) ||

@@ -4,11 +4,14 @@
 #include "common.h"
 
 typedef struct {
+    bool stdoutAppend, stderrAppend;
     int stdoutFD, stderrFD;
     stringBuilder stdoutFile, stderrFile;
 } Redirects;
 
 static inline void resetRedirects(Redirects *r) {
+    r->stdoutAppend = false;
+    r->stderrAppend = false;
     r->stdoutFD = -1;
     r->stderrFD = -1;
     r->stdoutFile.cnt = 0;

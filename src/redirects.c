@@ -5,21 +5,34 @@
 #include "redirects.h"
 
 void printRedirects(const Redirects r) {
-    printf("stdoutFD  : %d\n", r.stdoutFD);
-    printf("stderrFD  : %d\n", r.stderrFD);
-    printf("stdoutFile: %.*s\n", (int)r.stdoutFile.cnt, r.stdoutFile.items);
-    printf("stderrFile: %.*s\n", (int)r.stderrFile.cnt, r.stderrFile.items);
+    printf("stdoutAppend: %s\n", r.stdoutAppend ? "true" : "false");
+    printf("stderrAppend: %s\n", r.stderrAppend ? "true" : "false");
+    printf("stdoutFD    : %d\n", r.stdoutFD);
+    printf("stderrFD    : %d\n", r.stderrFD);
+    printf("stdoutFile  : %.*s\n", (int)r.stdoutFile.cnt, r.stdoutFile.items);
+    printf("stderrFile  : %.*s\n", (int)r.stderrFile.cnt, r.stderrFile.items);
 }
 
 void setupRedirects(Redirects *r) {
+    int flags = O_WRONLY | O_CREAT;
     if (r->stdoutFile.cnt != 0) {
         r->stdoutFD = dup(STDOUT_FILENO);
-        int fd = open(r->stdoutFile.items, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (r->stdoutAppend) {
+            flags |= O_APPEND;
+        } else {
+            flags |= O_TRUNC;
+        }
+        int fd = open(r->stdoutFile.items, flags, 0644);
         dup2(fd, STDOUT_FILENO);
         close(fd);
     }
     if (r->stderrFile.cnt != 0) {
         r->stderrFD = dup(STDERR_FILENO);
+        if (r->stderrAppend) {
+            flags |= O_APPEND;
+        } else {
+            flags |= O_TRUNC;
+        }
         int fd = open(r->stderrFile.items, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         dup2(fd, STDERR_FILENO);
         close(fd);

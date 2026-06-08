@@ -40,14 +40,34 @@ static inline Token errorToken(const Lexer *l, stringView msg) {
     return (Token){TOKEN_ERROR, .lexeme = {msg.items, msg.cnt}};
 }
 
-static inline Token makeQuote(Lexer *l, char c) {
-    while (peek(l) != c && !isAtEnd(l)) {
+static inline Token makeQuote(Lexer *l) {
+    while (peek(l) != '\'' && !isAtEnd(l)) {
         advance(l);
     }
     if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
     // closing quote
     advance(l);
-    return makeToken(l, c == '"' ? TOKEN_DOUBLE_QUOTE : TOKEN_SINGLE_QUOTE);
+    return makeToken(l, TOKEN_SINGLE_QUOTE);
+}
+
+static inline Token makeDblQuote(Lexer *l) {
+    while (!isAtEnd(l)) {
+        char c = peek(l);
+        if (c == '"') break;
+        if (c == '\\') {
+            advance(l);
+            switch (peek(l)) {
+            case '"':
+            case '\\': advance(l); break;
+            default:   return errorToken(l, svConst("Invalid escape sequence"));
+            }
+        } else {
+            advance(l);
+        }
+    }
+    if (isAtEnd(l)) return errorToken(l, svConst("Unterminated quoting"));
+    advance(l);
+    return makeToken(l, TOKEN_DOUBLE_QUOTE);
 }
 
 Token scanToken(Lexer *l) {
@@ -64,8 +84,8 @@ Token scanToken(Lexer *l) {
     }
 
     switch (c) {
-    case '\'':
-    case '"':  return makeQuote(l, c);
+    case '\'': return makeQuote(l);
+    case '"':  return makeDblQuote(l);
     case '\\':
         // add the next character
         advance(l);

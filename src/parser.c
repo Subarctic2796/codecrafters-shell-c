@@ -1,6 +1,8 @@
-#include "parser.h"
+#include <stdarg.h>
+
 #include "common.h"
 #include "lexer.h"
+#include "parser.h"
 
 extern stringView HOME;
 extern char COMMAND_BUFFER[COMMAND_BUFFER_MAX];
@@ -17,6 +19,8 @@ typedef struct Parser {
 } Parser;
 
 static_assert(PARSER_SIZE_BYTES == sizeof(Parser), "Parse changed size");
+
+Lexer *getLexer(Parser *p) { return &p->lexer; }
 
 static void errorAt(Parser *p, Token tok, const char *msg) {
     if (p->panicMode) return;
@@ -63,6 +67,21 @@ static void advance(Parser *p) {
 
 static inline bool check(Parser *p, TokenType t) { return p->cur.type == t; }
 
+static inline bool checkAny(Parser *p, int n, ...) {
+    va_list ap;
+    va_start(ap, n);
+    bool found = false;
+    for (int i = 0; i < n; i++) {
+        TokenType t = va_arg(ap, TokenType);
+        if (p->cur.type == t) {
+            found = true;
+            break;
+        }
+    }
+    va_end(ap);
+    return found;
+}
+
 static bool match(Parser *p, TokenType t) {
     if (!check(p, t)) return false;
     advance(p);
@@ -77,9 +96,19 @@ static inline int emitString(Parser *p, const stringView s) {
 
 // returns len added
 static inline int emitToken(Parser *p, Token tok) {
-    snprintf(COMMAND_BUFFER + p->offset, tok.cnt + 1, "%.*s", (int)tok.cnt,
-             tok.items);
-    return tok.cnt;
+    if (tok.type != TOKEN_DOUBLE_QUOTE) {
+        snprintf(COMMAND_BUFFER + p->offset, tok.cnt + 1, "%.*s", (int)tok.cnt,
+                 tok.items);
+        return tok.cnt;
+    }
+
+    int n = 0;
+    for (size_t i = 0; i < tok.cnt;) {
+        if (tok.items[i] == '\\') i++;
+        COMMAND_BUFFER[p->offset + n] = tok.items[i++];
+        n++;
+    }
+    return n;
 }
 
 static inline void addCommand(const Parser *p, const stringView cmd) {
@@ -145,7 +174,8 @@ bool parse(Parser *p, const stringView src) {
                 n += tn;
             }
 
-            if (check(p, TOKEN_SINGLE_QUOTE) && p->cur.cnt != 0) {
+            if (checkAny(p, 2, TOKEN_SINGLE_QUOTE, TOKEN_DOUBLE_QUOTE) &&
+                p->cur.cnt != 0) {
                 advance(p);
                 int tn = emitToken(p, p->prv);
                 p->offset += tn;
@@ -168,6 +198,13 @@ bool parse(Parser *p, const stringView src) {
         }
     }
     COMMAND_BUFFER[COMMAND_BUFFER_SV.cnt++] = '\0';
+
+    COMMAND_ARR.cnt = 0;
+    for (size_t i = 0; i < COMMAND_BUFFER_SV.cnt;) {
+        int len = strnlen(COMMAND_BUFFER + i, 1024);
+        addCommand(p, svLit(COMMAND_BUFFER + i, len));
+        i += len + 1;
+    }
     addCommand(p, (stringView){0});
 
     return !p->hadError;

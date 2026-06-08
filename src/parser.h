@@ -9,5 +9,6 @@
 typedef struct Parser Parser;
 
 bool parse(Parser *p, const stringView src);
+Lexer *getLexer(Parser *p);
 
 #endif // INCLUDE_SRC_PARSER_H_

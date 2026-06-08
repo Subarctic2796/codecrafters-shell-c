@@ -32,9 +32,9 @@ static inline void printCOMMAND() {
 }
 
 static inline void printCOMMAND_ARR() {
-    for (size_t i = 0; i < COMMAND_ARR.cnt - 1; i++) {
+    for (size_t i = 0; i < COMMAND_ARR.cnt - 1 && i < 1025; i++) {
         stringView s = COMMAND_ARR.items[i];
-        printf("%05zu [%03zu %s]\n", i, s.cnt, s.items);
+        printf("%04zu [%03zu %s]\n", i, s.cnt, s.items);
     }
 }
 #endif /* ifdef DEBUG */
@@ -153,17 +153,23 @@ static void execCmd() {
     }
 }
 
+// command : echo "shell\"insidequotes"world\"
+// Expected: shell"insidequotesworld"
+// Received: shell\insidequotes world"
 static inline void expandCmd(Parser *p, const stringView s) {
-    // parse command line
-    parse(p, s);
-
 #ifdef DEBUG
-    Lexer *lex = (Lexer *)((uint8_t *)p + 8);
+    Lexer *lex = getLexer(p);
     initLexer(lex, s);
     for (Token t = scanToken(lex); t.type != TOKEN_EOF; t = scanToken(lex)) {
         printToken(t);
         putchar('\n');
     }
+#endif // DEBUG
+
+    // parse command line
+    parse(p, s);
+
+#ifdef DEBUG
     printCOMMAND();
     printCOMMAND_ARR();
 #endif // DEBUG
@@ -194,7 +200,6 @@ static inline stringView makeCmdSv(char input[1024]) {
 int main(int argc, char *argv[]) {
     setupShell(argc, argv);
 
-    // Parser PARSER = {0};
     uint8_t PARSER_BUF[PARSER_SIZE_BYTES] = {0};
     Parser *PARSER = (Parser *)PARSER_BUF;
     char input[1024] = {0};

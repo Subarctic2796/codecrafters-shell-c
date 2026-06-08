@@ -33,7 +33,7 @@ void setupRedirects(Redirects *r) {
         } else {
             flags |= O_TRUNC;
         }
-        int fd = open(r->stderrFile.items, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int fd = open(r->stderrFile.items, flags, 0644);
         dup2(fd, STDERR_FILENO);
         close(fd);
     }

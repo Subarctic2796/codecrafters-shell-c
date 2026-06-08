@@ -24,7 +24,7 @@ stringView COMMAND_ARR_BUFFER[1025] = {0};
 stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
 
 // redirects
-Redirects REDIRECTS = {-1, -1, {0}, {0}};
+Redirects REDIRECTS = {false, false, -1, -1, {0}, {0}};
 
 #ifdef DEBUG
 static inline void printCOMMAND() {

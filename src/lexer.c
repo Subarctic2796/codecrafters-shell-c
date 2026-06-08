@@ -4,16 +4,16 @@
 static inline bool isAtEnd(const Lexer *l) { return *l->cur == '\0'; }
 static inline char advance(Lexer *l) { return *(l->cur++); }
 static inline char peek(const Lexer *l) { return *l->cur; }
-// static inline char peekNext(const Lexer *l) { return isAtEnd(l) ? '\0' :
-// l->cur[1];
+// static inline char peekNext(const Lexer *l) {
+//     return isAtEnd(l) ? '\0' : l->cur[1];
 // }
 
-// static inline bool match(Lexer *l, char expected) {
-//     if (isAtEnd(l)) return false;
-//     if (*l->cur != expected) return false;
-//     l->cur++;
-//     return true;
-// }
+static inline bool match(Lexer *l, char expected) {
+    if (isAtEnd(l)) return false;
+    if (*l->cur != expected) return false;
+    l->cur++;
+    return true;
+}
 
 static inline Token makeToken(const Lexer *l, TokenType type) {
     switch (type) {
@@ -23,6 +23,8 @@ static inline Token makeToken(const Lexer *l, TokenType type) {
     case TOKEN_ESCAPED_CHAR:
         return (Token){TOKEN_IDENT,
                        .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
+    case TOKEN_DOUBLE_REDIRECT:
+    case TOKEN_SINGLE_REDIRECT:
     case TOKEN_SPACE:
     case TOKEN_IDENT:
     case TOKEN_EOF:
@@ -33,6 +35,11 @@ static inline Token makeToken(const Lexer *l, TokenType type) {
             "should call errorToken if you want to make an error token");
         return (Token){0};
     }
+}
+
+static inline Token matchMakeToken(Lexer *l, char expected, TokenType t1,
+                                   TokenType t2) {
+    return makeToken(l, match(l, expected) ? t1 : t2);
 }
 
 static inline Token errorToken(const Lexer *l, stringView msg) {
@@ -83,6 +90,12 @@ Token scanToken(Lexer *l) {
         return makeToken(l, TOKEN_SPACE);
     }
 
+    if (isdigit(c) && peek(l) == '>') {
+        advance(l);
+        return matchMakeToken(l, '>', TOKEN_DOUBLE_REDIRECT,
+                              TOKEN_SINGLE_REDIRECT);
+    }
+
     switch (c) {
     case '\'': return makeQuote(l);
     case '"':  return makeDblQuote(l);
@@ -90,6 +103,9 @@ Token scanToken(Lexer *l) {
         // add the next character
         advance(l);
         return makeToken(l, TOKEN_ESCAPED_CHAR);
+    case '>':
+        return matchMakeToken(l, '>', TOKEN_DOUBLE_REDIRECT,
+                              TOKEN_SINGLE_REDIRECT);
     default: {
         bool stop = false;
         while (!isAtEnd(l)) {

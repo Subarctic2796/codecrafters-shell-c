@@ -3,6 +3,7 @@
 #include "common.h"
 #include "lexer.h"
 #include "parser.h"
+#include "redirects.h"
 
 extern stringView HOME;
 extern char COMMAND_BUFFER[COMMAND_BUFFER_MAX];
@@ -10,6 +11,7 @@ extern stringView COMMAND_BUFFER_SV;
 extern char *COMMAND[1025];
 extern stringView COMMAND_ARR_BUFFER[1025];
 extern stringViews COMMAND_ARR;
+extern Redirects REDIRECTS;
 
 typedef struct Parser {
     bool hadError, panicMode;
@@ -40,9 +42,9 @@ static void errorAt(Parser *p, Token tok, const char *msg) {
     p->hadError = true;
 }
 
-// static inline void error(Parser *p, const char *msg) {
-//     errorAt(p, p->prv, msg);
-// }
+static inline void error(Parser *p, const char *msg) {
+    errorAt(p, p->prv, msg);
+}
 
 static inline void errorAtCur(Parser *p, const char *msg) {
     errorAt(p, p->cur, msg);
@@ -94,6 +96,19 @@ static inline int emitString(Parser *p, const stringView s) {
     return s.cnt;
 }
 
+// if buf is NULL only returns length, doesn't write to buf
+// returns lenght of the unescaped string
+static inline int unescapeString(const stringView s, char *buf) {
+    int n = 0;
+    for (size_t i = 0; i < s.cnt;) {
+        if (s.items[i] == '\\') i++;
+        if (buf != NULL) buf[n] = s.items[i];
+        i++;
+        n++;
+    }
+    return n;
+}
+
 // returns len added
 static inline int emitToken(Parser *p, Token tok) {
     if (tok.type != TOKEN_DOUBLE_QUOTE) {
@@ -101,14 +116,7 @@ static inline int emitToken(Parser *p, Token tok) {
                  tok.items);
         return tok.cnt;
     }
-
-    int n = 0;
-    for (size_t i = 0; i < tok.cnt;) {
-        if (tok.items[i] == '\\') i++;
-        COMMAND_BUFFER[p->offset + n] = tok.items[i++];
-        n++;
-    }
-    return n;
+    return unescapeString(tok.lexeme, COMMAND_BUFFER + p->offset);
 }
 
 static inline void addCommand(const Parser *p, const stringView cmd) {
@@ -139,21 +147,28 @@ static bool parseQuoting(Parser *p, TokenType type) {
     return false;
 }
 
+static inline void resetParser(Parser *p, const stringView src) {
+    *p = (Parser){0};
+    initLexer(&p->lexer, src);
+}
+
 bool parse(Parser *p, const stringView src) {
+    // reset stuff
     COMMAND_BUFFER_SV.cnt = 0;
     COMMAND_ARR.cnt = 0;
     memset(COMMAND, 0, sizeof(COMMAND));
     memset(COMMAND_BUFFER, 0, sizeof(COMMAND_BUFFER));
-    memset(p, 0, sizeof(*p));
-
-    initLexer(&p->lexer, src);
+    resetRedirects(&REDIRECTS);
+    resetParser(p, src);
 
     advance(p);
     bool ignoredQuote = false;
     while (!match(p, TOKEN_EOF)) {
         if (match(p, TOKEN_SPACE)) {
-            COMMAND_BUFFER[p->offset++] = '\0';
-            COMMAND_BUFFER_SV.cnt++;
+            if (!checkAny(p, 2, TOKEN_DOUBLE_REDIRECT, TOKEN_SINGLE_REDIRECT)) {
+                COMMAND_BUFFER[p->offset++] = '\0';
+                COMMAND_BUFFER_SV.cnt++;
+            }
             ignoredQuote = false;
         } else if (match(p, TOKEN_IDENT)) {
             Token ident = p->prv;
@@ -193,8 +208,43 @@ bool parse(Parser *p, const stringView src) {
             ignoredQuote = parseQuoting(p, TOKEN_DOUBLE_QUOTE);
         } else if (match(p, TOKEN_SINGLE_QUOTE)) {
             ignoredQuote = parseQuoting(p, TOKEN_SINGLE_QUOTE);
+        } else if (match(p, TOKEN_DOUBLE_REDIRECT)) {
+            Token redirect = p->prv;
+            bool isStdout = stringsEqual(redirect.lexeme, svConst(">>")) ||
+                            stringsEqual(redirect.lexeme, svConst("1>>"));
+            UNUSED(isStdout);
+            if (check(p, TOKEN_EOF)) {
+                error(p, "expected file name after redirect");
+            }
+            TODO("double redirect");
+        } else if (match(p, TOKEN_SINGLE_REDIRECT)) {
+            Token redirect = p->prv;
+            bool isStdout = stringsEqual(redirect.lexeme, svConst(">")) ||
+                            stringsEqual(redirect.lexeme, svConst("1>"));
+
+            if (check(p, TOKEN_EOF)) {
+                error(p, "expected file name after redirect");
+                return !p->hadError;
+            }
+            match(p, TOKEN_SPACE);
+
+            advance(p);
+            Token file = p->prv;
+
+            size_t len = unescapeString(file.lexeme, NULL);
+            if (isStdout) {
+                da_reserve(&REDIRECTS.stdoutFile, len + 1);
+                unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
+                REDIRECTS.stdoutFile.cnt = len;
+                da_append(&REDIRECTS.stdoutFile, '\0');
+            } else {
+                da_reserve(&REDIRECTS.stderrFile, len + 1);
+                unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
+                REDIRECTS.stderrFile.cnt = len;
+                da_append(&REDIRECTS.stderrFile, '\0');
+            }
         } else {
-            TODO(TokenTypeString(p->prv.type));
+            TODO(TokenTypeString(p->cur.type));
         }
     }
     COMMAND_BUFFER[COMMAND_BUFFER_SV.cnt++] = '\0';

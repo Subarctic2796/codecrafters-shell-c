@@ -7,6 +7,8 @@ typedef enum {
     TOKEN_ERROR,
     TOKEN_SPACE,
     TOKEN_IDENT,
+    TOKEN_SINGLE_REDIRECT,
+    TOKEN_DOUBLE_REDIRECT,
     TOKEN_SINGLE_QUOTE,
     TOKEN_DOUBLE_QUOTE,
     TOKEN_ESCAPED_CHAR,
@@ -15,9 +17,9 @@ typedef enum {
 
 static inline const char *TokenTypeString(const TokenType t) {
     static const char *strings[] = {
-        "TOKEN_ERROR",        "TOKEN_SPACE",        "TOKEN_IDENT",
-        "TOKEN_SINGLE_QUOTE", "TOKEN_DOUBLE_QUOTE", "TOKEN_ESCAPED_CHAR",
-        "TOKEN_EOF",
+        "TOKEN_ERROR",           "TOKEN_SPACE",           "TOKEN_IDENT",
+        "TOKEN_SINGLE_REDIRECT", "TOKEN_DOUBLE_REDIRECT", "TOKEN_SINGLE_QUOTE",
+        "TOKEN_DOUBLE_QUOTE",    "TOKEN_ESCAPED_CHAR",    "TOKEN_EOF",
     };
     return strings[t];
 }

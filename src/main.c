@@ -1,10 +1,11 @@
+#include <fcntl.h>
 #include <linux/limits.h>
-#include <stdbool.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include "common.h"
 #include "parser.h"
+#include "redirects.h"
 
 #ifdef DEBUG
 #include "lexer.h"
@@ -21,6 +22,9 @@ stringView COMMAND_BUFFER_SV = {COMMAND_BUFFER, 0};
 char *COMMAND[1025] = {0};
 stringView COMMAND_ARR_BUFFER[1025] = {0};
 stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
+
+// redirects
+Redirects REDIRECTS = {-1, -1, {0}, {0}};
 
 #ifdef DEBUG
 static inline void printCOMMAND() {
@@ -134,6 +138,7 @@ static void execCmd() {
                cmd.items[0].items);
         break;
     case -1: {
+        setupRedirects(&REDIRECTS);
         pid_t pid = fork();
         switch (pid) {
         case -1: perror("fork"); exit(EXIT_FAILURE);
@@ -146,16 +151,15 @@ static void execCmd() {
         }
     } break;
     default: {
+        setupRedirects(&REDIRECTS);
         const stringViews cmd_ = {cmd.items + 1, cmd.cnt - 1, cmd.cap};
         BuiltinFn fn = BUILTINS[type].fn;
         fn(cmd_);
     } break;
     }
+    tearDownRedirects(&REDIRECTS);
 }
 
-// command : echo "shell\"insidequotes"world\"
-// Expected: shell"insidequotesworld"
-// Received: shell\insidequotes world"
 static inline void expandCmd(Parser *p, const stringView s) {
 #ifdef DEBUG
     Lexer *lex = getLexer(p);
@@ -172,7 +176,17 @@ static inline void expandCmd(Parser *p, const stringView s) {
 #ifdef DEBUG
     printCOMMAND();
     printCOMMAND_ARR();
+    printRedirects(REDIRECTS);
 #endif // DEBUG
+}
+
+static inline stringView makeCmdSv(char input[1024]) {
+    int len = strnlen(input, 1024) - 1;
+    if (len == 0) return (stringView){0};
+    input[len] = '\0';
+    stringView ret = svTrim(svLit(input, len));
+    ((char *)ret.items + ret.cnt)[0] = '\0';
+    return ret;
 }
 
 static inline void setupShell(int argc, char *argv[]) {
@@ -186,15 +200,17 @@ static inline void setupShell(int argc, char *argv[]) {
     HOME = svFromCstrN(getenv("HOME"), PATH_MAX);
     PATH = svFromCstrN(getenv("PATH"), PATH_MAX);
     PATH_ARR = svSplitChar(PATH, ':');
+
+    // reset redirects
+    resetRedirects(&REDIRECTS);
 }
 
-static inline stringView makeCmdSv(char input[1024]) {
-    int len = strnlen(input, 1024) - 1;
-    if (len == 0) return (stringView){0};
-    input[len] = '\0';
-    stringView ret = svTrim(svLit(input, len));
-    ((char *)ret.items + ret.cnt)[0] = '\0';
-    return ret;
+static inline void tearDownShell(int argc, char *argv[]) {
+    UNUSED(argc);
+    UNUSED(argv);
+
+    da_free(PATH_ARR);
+    freeRedirects(&REDIRECTS);
 }
 
 int main(int argc, char *argv[]) {
@@ -217,7 +233,7 @@ int main(int argc, char *argv[]) {
         execCmd();
     }
 
-    da_free(PATH_ARR);
+    tearDownShell(argc, argv);
 
     return EXIT_SUCCESS;
 }

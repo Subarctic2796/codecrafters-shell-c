@@ -12,6 +12,7 @@ extern char *COMMAND[1025];
 extern stringView COMMAND_ARR_BUFFER[1025];
 extern stringViews COMMAND_ARR;
 extern Redirects REDIRECTS;
+extern bool COMMAND_IN_BKG;
 
 typedef struct Parser {
     bool hadError, panicMode;
@@ -154,6 +155,7 @@ static inline void resetParser(Parser *p, const stringView src) {
 
 bool parse(Parser *p, const stringView src) {
     // reset stuff
+    COMMAND_IN_BKG = false;
     COMMAND_BUFFER_SV.cnt = 0;
     COMMAND_ARR.cnt = 0;
     memset(COMMAND, 0, sizeof(COMMAND));
@@ -165,7 +167,8 @@ bool parse(Parser *p, const stringView src) {
     bool ignoredQuote = false;
     while (!match(p, TOKEN_EOF)) {
         if (match(p, TOKEN_SPACE)) {
-            if (!checkAny(p, 2, TOKEN_DOUBLE_REDIRECT, TOKEN_SINGLE_REDIRECT)) {
+            if (!checkAny(p, 3, TOKEN_DOUBLE_REDIRECT, TOKEN_SINGLE_REDIRECT,
+                          TOKEN_AMPERSAND)) {
                 COMMAND_BUFFER[p->offset++] = '\0';
                 COMMAND_BUFFER_SV.cnt++;
             }
@@ -261,6 +264,8 @@ bool parse(Parser *p, const stringView src) {
                 REDIRECTS.stderrFile.cnt = len;
                 da_append(&REDIRECTS.stderrFile, '\0');
             }
+        } else if (match(p, TOKEN_AMPERSAND)) {
+            COMMAND_IN_BKG = true;
         } else {
             TODO(TokenTypeString(p->cur.type));
         }

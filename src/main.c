@@ -12,6 +12,11 @@
 #include "parser.h"
 #include "redirects.h"
 
+typedef struct {
+    pid_t *items;
+    size_t cnt, cap;
+} Jobs;
+
 #ifdef DEBUG
 #include "lexer.h"
 #endif /* ifdef DEBUG */
@@ -32,6 +37,10 @@ stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
 
 // redirects
 Redirects REDIRECTS = {false, false, -1, -1, {0}, {0}};
+
+// jobs
+bool COMMAND_IN_BKG = false;
+Jobs JOBS = {0};
 
 // THE LOCAL GLOBALS
 static char FPATH_BUF[PATH_MAX] = {0};
@@ -192,13 +201,19 @@ static void execCmd() {
     case -1: {
         setupRedirects(&REDIRECTS);
         pid_t pid = fork();
+        if (COMMAND_IN_BKG) da_append(&JOBS, pid);
+
         switch (pid) {
         case -1: perror("fork"); exit(EXIT_FAILURE);
         case 0:  { // child
             execvp(fpath.items, COMMAND);
         } break;
         default: { // parent
-            waitpid(pid, NULL, 0);
+            if (!COMMAND_IN_BKG) {
+                waitpid(pid, NULL, 0);
+            } else {
+                printf("[%zu] %d\n", JOBS.cnt, JOBS.items[JOBS.cnt - 1]);
+            }
         } break;
         }
     } break;

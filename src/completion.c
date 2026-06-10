@@ -2,7 +2,6 @@
 
 #include <dirent.h>
 #include <readline/readline.h>
-// #include <unistd.h>
 
 #include "common.h"
 #include "completion.h"
@@ -65,7 +64,7 @@ static inline void addExecutables(const size_t builtinsLen) {
         struct dirent *entry;
         while ((entry = readdir(dir))) {
             if (entry->d_name[0] == '.') continue;
-            stringView exe = svLit(entry->d_name, strnlen(entry->d_name, 258));
+            stringView exe = svLit(entry->d_name, strnlen(entry->d_name, 256));
             addExecutable(exe);
         }
     }

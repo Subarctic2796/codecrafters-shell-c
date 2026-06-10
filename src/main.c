@@ -94,10 +94,16 @@ static int cdBuiltin(const stringViews cmd) {
     return 0;
 }
 
+static int completeBuiltin(const stringViews cmd) {
+    UNUSED(cmd);
+    TODO("make complete builtin work");
+    return 0;
+}
+
 const Builtin BUILTINS[] = {
     BUILTIN("echo", echoBuiltin), BUILTIN("exit", exitBuiltin),
     BUILTIN("type", typeBuiltin), BUILTIN("pwd", pwdBuiltin),
-    BUILTIN("cd", cdBuiltin),
+    BUILTIN("cd", cdBuiltin),     BUILTIN("complete", completeBuiltin),
 };
 
 // if arg is a builtin return the index

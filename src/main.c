@@ -156,10 +156,10 @@ static int jobsBuiltin(const stringViews cmd) {
     UNUSED(cmd);
     for (size_t i = 0; i < JOBS.cnt; i++) {
         Job job = JOBS.items[i];
-        // const char *mostRecent = "";
-        // if (i == JOBS.cnt - 1) mostRecent = "+";
-        // printf("[%zu]%-3s%-24s%s &\n", i + 1, mostRecent, "Running",
-        printf("[%zu]+  %-24s%s &\n", i + 1, "Running", job.name.items);
+        char kind = ' ';
+        if (i == JOBS.cnt - 2) kind = '-';
+        if (i == JOBS.cnt - 1) kind = '+';
+        printf("[%zu]%c  %-24s%s &\n", i + 1, kind, "Running", job.name.items);
     }
     return 0;
 }

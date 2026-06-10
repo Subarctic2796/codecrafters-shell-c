@@ -15,10 +15,21 @@
 typedef enum {
     JS_NONE,
     JS_RUNNING,
+    JS_DONE,
 } JobStatus;
+
+static inline const char *JobStatusString(const JobStatus js) {
+    static const char *strings[] = {
+        [JS_NONE] = "NONE",
+        [JS_RUNNING] = "Running",
+        [JS_DONE] = "Done",
+    };
+    return strings[js];
+}
 
 typedef struct {
     JobStatus status;
+    int number;
     pid_t pid;
     string name;
 } Job;
@@ -156,11 +167,33 @@ static int jobsBuiltin(const stringViews cmd) {
     UNUSED(cmd);
     for (size_t i = 0; i < JOBS.cnt; i++) {
         Job job = JOBS.items[i];
+
+        // check if done
+        int status;
+        pid_t result = waitpid(job.pid, &status, WNOHANG);
+        switch (result) {
+        case 0:  break;
+        default: job.status = JS_DONE; break;
+        }
+
+        // display
         char kind = ' ';
         if (i == JOBS.cnt - 2) kind = '-';
         if (i == JOBS.cnt - 1) kind = '+';
-        printf("[%zu]%c  %-24s%s &\n", i + 1, kind, "Running", job.name.items);
+        const char *amp = job.status == JS_RUNNING ? " &" : "";
+        printf("[%d]%c  %-24s%s%s\n", job.number, kind,
+               JobStatusString(job.status), job.name.items, amp);
     }
+
+    // update jobs arr
+    size_t cnt = 0;
+    for (size_t i = 0; i < JOBS.cnt; i++) {
+        if (JOBS.items[i].status != JS_DONE) {
+            JOBS.items[cnt] = JOBS.items[i];
+            cnt++;
+        }
+    }
+    JOBS.cnt = cnt;
     return 0;
 }
 
@@ -230,7 +263,8 @@ static void execCmd() {
             sb.cnt = tmp.cnt;
             da_append(&sb, '\0');
 
-            Job job = {JS_RUNNING, pid, svLit(sb.items, sb.cnt - 1)};
+            Job job = {JS_RUNNING, JOBS.cnt + 1, pid,
+                       svLit(sb.items, sb.cnt - 1)};
             da_append(&JOBS, job);
         }
 

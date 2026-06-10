@@ -172,14 +172,18 @@ static int jobsBuiltin(const stringViews cmd) {
         int status;
         pid_t result = waitpid(job.pid, &status, WNOHANG);
         switch (result) {
+        case -1: break;
         case 0:  break;
         default: job.status = JS_DONE; break;
         }
 
         // display
         char kind = ' ';
-        if (i == JOBS.cnt - 2) kind = '-';
-        if (i == JOBS.cnt - 1) kind = '+';
+        if (i == JOBS.cnt - 2) {
+            kind = '-';
+        } else if (i == JOBS.cnt - 1) {
+            kind = '+';
+        }
         const char *amp = job.status == JS_RUNNING ? " &" : "";
         printf("[%d]%c  %-24s%s%s\n", job.number, kind,
                JobStatusString(job.status), job.name.items, amp);
@@ -188,7 +192,7 @@ static int jobsBuiltin(const stringViews cmd) {
     // update jobs arr
     size_t cnt = 0;
     for (size_t i = 0; i < JOBS.cnt; i++) {
-        if (JOBS.items[i].status != JS_DONE) {
+        if (JOBS.items[i].status == JS_DONE) {
             JOBS.items[cnt] = JOBS.items[i];
             cnt++;
         }

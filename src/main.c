@@ -95,8 +95,8 @@ static int cdBuiltin(const stringViews cmd) {
 }
 
 typedef struct {
-    string name; // name of the command
     string path; // path to the completion
+    string name; // name of the command
 } UserCompletion;
 
 typedef struct {
@@ -122,6 +122,11 @@ static int completeBuiltin(const stringViews cmd) {
 
         printf("complete: %.*s: no completion specification\n", (int)name.cnt,
                name.items);
+        return 0;
+    } else if (stringsEqual(flag, svConst("-C"))) {
+        UserCompletion uc = {stringCopy(cmd.items[1]),
+                             stringCopy(cmd.items[2])};
+        da_append(&USER_COMPLETIONS, uc);
         return 0;
     }
     return 0;

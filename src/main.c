@@ -165,6 +165,16 @@ static int completeBuiltin(const stringViews cmd) {
 
 static int jobsBuiltin(const stringViews cmd) {
     UNUSED(cmd);
+    // update jobs arr
+    size_t cnt = 0;
+    for (size_t i = 0; i < JOBS.cnt; i++) {
+        if (JOBS.items[i].status != JS_DONE) {
+            JOBS.items[cnt] = JOBS.items[i];
+            cnt++;
+        }
+    }
+    JOBS.cnt = cnt;
+
     for (size_t i = 0; i < JOBS.cnt; i++) {
         Job job = JOBS.items[i];
 
@@ -192,7 +202,7 @@ static int jobsBuiltin(const stringViews cmd) {
     // update jobs arr
     size_t cnt = 0;
     for (size_t i = 0; i < JOBS.cnt; i++) {
-        if (JOBS.items[i].status == JS_DONE) {
+        if (JOBS.items[i].status != JS_DONE) {
             JOBS.items[cnt] = JOBS.items[i];
             cnt++;
         }

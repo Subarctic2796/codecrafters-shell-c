@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "common.h"
+#include "completion.h"
 #include "parser.h"
 #include "redirects.h"
 
@@ -15,10 +16,12 @@
 #include "lexer.h"
 #endif /* ifdef DEBUG */
 
+// THE EVERYTHING GLOBALS
 stringView HOME = {0};
 stringView PATH = {0};
 stringViews PATH_ARR = {0};
 
+// THE COMMAND GLOBALS
 // the cmd string
 char COMMAND_BUFFER[COMMAND_BUFFER_MAX] = {0};
 stringView COMMAND_BUFFER_SV = {COMMAND_BUFFER, 0};
@@ -29,6 +32,9 @@ stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
 
 // redirects
 Redirects REDIRECTS = {false, false, -1, -1, {0}, {0}};
+
+// THE LOCAL GLOBALS
+static char FPATH_BUF[PATH_MAX] = {0};
 
 #ifdef DEBUG
 static inline void printCOMMAND() {
@@ -88,7 +94,7 @@ static int cdBuiltin(const stringViews cmd) {
     return 0;
 }
 
-static const Builtin BUILTINS[] = {
+const Builtin BUILTINS[] = {
     BUILTIN("echo", echoBuiltin), BUILTIN("exit", exitBuiltin),
     BUILTIN("type", typeBuiltin), BUILTIN("pwd", pwdBuiltin),
     BUILTIN("cd", cdBuiltin),
@@ -114,7 +120,6 @@ static int typeXBuiltin(const stringView arg, stringView *fpath) {
 }
 
 static int typeBuiltin(const stringViews cmd) {
-    static char FPATH_BUF[PATH_MAX] = {0};
     stringView fpath = svLit(FPATH_BUF, 0);
     const stringView arg = cmd.items[0];
     int type = typeXBuiltin(arg, &fpath);
@@ -132,7 +137,6 @@ static int typeBuiltin(const stringViews cmd) {
 
 static void execCmd() {
     stringViews cmd = COMMAND_ARR;
-    char FPATH_BUF[PATH_MAX] = {0};
     stringView fpath = svLit(FPATH_BUF, 0);
     int type = typeXBuiltin(cmd.items[0], &fpath);
 
@@ -192,29 +196,6 @@ static inline stringView makeCmdSv(char *input) {
     return ret;
 }
 
-char *builtinGenerator(const char *input, int state) {
-    static size_t i, len;
-    if (state == 0) {
-        i = 0;
-        len = strnlen(input, 1024);
-    }
-
-    while (i < ARRAY_LEN(BUILTINS)) {
-        stringView name = BUILTINS[i++].name;
-        if (strncmp(name.items, input, len) == 0) {
-            return strndup(name.items, name.cnt);
-        }
-    }
-    return NULL;
-}
-
-char **builtinCompletion(const char *input, int start, int end) {
-    UNUSED(start);
-    UNUSED(end);
-    rl_attempted_completion_over = 1;
-    return rl_completion_matches(input, builtinGenerator);
-}
-
 static inline void setupShell(int argc, char *argv[]) {
     UNUSED(argc);
     UNUSED(argv);
@@ -229,6 +210,9 @@ static inline void setupShell(int argc, char *argv[]) {
 
     // reset redirects
     resetRedirects(&REDIRECTS);
+
+    // setup completions
+    setupCompletions(ARRAY_LEN(BUILTINS));
 }
 
 static inline void tearDownShell(int argc, char *argv[]) {
@@ -237,6 +221,7 @@ static inline void tearDownShell(int argc, char *argv[]) {
 
     da_free(PATH_ARR);
     freeRedirects(&REDIRECTS);
+    tearDownCompletions();
 }
 
 int main(int argc, char *argv[]) {
@@ -245,9 +230,6 @@ int main(int argc, char *argv[]) {
     uint8_t PARSER_BUF[PARSER_SIZE_BYTES] = {0};
     Parser *PARSER = (Parser *)PARSER_BUF;
     char *input = NULL;
-
-    // setup completion
-    rl_attempted_completion_function = builtinCompletion;
     for (;;) {
         if (input != NULL) {
             free(input);

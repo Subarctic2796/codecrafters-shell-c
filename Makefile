@@ -7,7 +7,7 @@ SRCS = $(wildcard $(SRC)/*.c)
 OBJ = obj
 OBJS = $(patsubst $(SRC)/%.c, $(OBJ)/%.o, $(SRCS))
 
-LIBS =
+LIBS = -lreadline
 
 BIN = shell
 
@@ -19,11 +19,11 @@ release: CFLAGS = -Wall -Wextra -Wswitch-enum -Werror -O2 -DNDEBUG
 release: clean
 release: build
 
-build: $(OBJS)
+build: $(OBJS) $(SRC)/*.h
 	$(CC) $(CFLAGS) -o $(BIN) $(OBJS) $(LIBS)
 
-$(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(OBJ)/%.o: $(SRC)/%.c $(SRC)/*.h | $(OBJ)
+	$(CC) $(CFLAGS) $(LIBS) -c $< -o $@
 
 $(OBJ):
 	[[ -d obj ]] || mkdir obj

@@ -1,5 +1,9 @@
+#include <stdio.h>
+
 #include <fcntl.h>
 #include <linux/limits.h>
+#include <readline/history.h>
+#include <readline/readline.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -180,13 +184,35 @@ static inline void expandCmd(Parser *p, const stringView s) {
 #endif // DEBUG
 }
 
-static inline stringView makeCmdSv(char input[1024]) {
-    int len = strnlen(input, 1024) - 1;
+static inline stringView makeCmdSv(char *input) {
+    int len = strnlen(input, 1024);
     if (len == 0) return (stringView){0};
-    input[len] = '\0';
     stringView ret = svTrim(svLit(input, len));
     ((char *)ret.items + ret.cnt)[0] = '\0';
     return ret;
+}
+
+char *builtinGenerator(const char *input, int state) {
+    static size_t i, len;
+    if (state == 0) {
+        i = 0;
+        len = strnlen(input, 1024);
+    }
+
+    while (i < ARRAY_LEN(BUILTINS)) {
+        stringView name = BUILTINS[i++].name;
+        if (strncmp(name.items, input, len) == 0) {
+            return strndup(name.items, name.cnt);
+        }
+    }
+    return NULL;
+}
+
+char **builtinCompletion(const char *input, int start, int end) {
+    UNUSED(start);
+    UNUSED(end);
+    rl_attempted_completion_over = 1;
+    return rl_completion_matches(input, builtinGenerator);
 }
 
 static inline void setupShell(int argc, char *argv[]) {
@@ -218,13 +244,18 @@ int main(int argc, char *argv[]) {
 
     uint8_t PARSER_BUF[PARSER_SIZE_BYTES] = {0};
     Parser *PARSER = (Parser *)PARSER_BUF;
-    char input[1024] = {0};
+    char *input = NULL;
+
+    // setup completion
+    rl_attempted_completion_function = builtinCompletion;
     for (;;) {
-        printf("$ ");
-        if (!fgets(input, sizeof(input), stdin)) {
-            puts("");
-            break;
+        if (input != NULL) {
+            free(input);
+            input = NULL;
         }
+
+        input = readline("$ ");
+        if (input == NULL) break;
 
         stringView CMD_SV = makeCmdSv(input);
         if (CMD_SV.cnt == 0) continue;

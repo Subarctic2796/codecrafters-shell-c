@@ -183,9 +183,7 @@ static inline bool stringEmpty(string s) {
 // hot path for when the lengths are different
 // and if they both point to the same location
 static inline bool stringsEqual(string a, string b) {
-    if (a.cnt != b.cnt) {
-        return false;
-    }
+    if (a.cnt != b.cnt) return false;
     return memcmp(a.items, b.items, a.cnt) == 0;
 }
 

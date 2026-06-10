@@ -12,8 +12,19 @@
 #include "parser.h"
 #include "redirects.h"
 
+typedef enum {
+    JS_NONE,
+    JS_RUNNING,
+} JobStatus;
+
 typedef struct {
-    pid_t *items;
+    JobStatus status;
+    pid_t pid;
+    string name;
+} Job;
+
+typedef struct {
+    Job *items;
     size_t cnt, cap;
 } Jobs;
 
@@ -143,6 +154,13 @@ static int completeBuiltin(const stringViews cmd) {
 
 static int jobsBuiltin(const stringViews cmd) {
     UNUSED(cmd);
+    for (size_t i = 0; i < JOBS.cnt; i++) {
+        Job job = JOBS.items[i];
+        // const char *mostRecent = "";
+        // if (i == JOBS.cnt - 1) mostRecent = "+";
+        // printf("[%zu]%-3s%-24s%s &\n", i + 1, mostRecent, "Running",
+        printf("[%zu]+  %-24s%s &\n", i + 1, "Running", job.name.items);
+    }
     return 0;
 }
 
@@ -201,7 +219,20 @@ static void execCmd() {
     case -1: {
         setupRedirects(&REDIRECTS);
         pid_t pid = fork();
-        if (COMMAND_IN_BKG) da_append(&JOBS, pid);
+        if (COMMAND_IN_BKG) {
+            stringBuilder sb = {0};
+            for (size_t i = 0; i < COMMAND_ARR.cnt - 1; i++) {
+                stringView part = COMMAND_ARR.items[i];
+                sbAppendf(&sb, "%.*s", (int)part.cnt, part.items);
+                if (i != COMMAND_ARR.cnt - 1) da_append(&sb, ' ');
+            }
+            stringView tmp = svTrim(svLit(sb.items, sb.cnt));
+            sb.cnt = tmp.cnt;
+            da_append(&sb, '\0');
+
+            Job job = {JS_RUNNING, pid, svLit(sb.items, sb.cnt - 1)};
+            da_append(&JOBS, job);
+        }
 
         switch (pid) {
         case -1: perror("fork"); exit(EXIT_FAILURE);
@@ -212,7 +243,7 @@ static void execCmd() {
             if (!COMMAND_IN_BKG) {
                 waitpid(pid, NULL, 0);
             } else {
-                printf("[%zu] %d\n", JOBS.cnt, JOBS.items[JOBS.cnt - 1]);
+                printf("[%zu] %d\n", JOBS.cnt, JOBS.items[JOBS.cnt - 1].pid);
             }
         } break;
         }
@@ -280,12 +311,19 @@ static inline void tearDownShell(int argc, char *argv[]) {
 
     da_free(PATH_ARR);
     freeRedirects(&REDIRECTS);
+
     for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
         UserCompletion uc = USER_COMPLETIONS.items[i];
         free_string(uc.name);
         free_string(uc.path);
     }
     da_free(USER_COMPLETIONS);
+
+    for (size_t i = 0; i < JOBS.cnt; i++) {
+        free_string(JOBS.items[i].name);
+    }
+    da_free(JOBS);
+
     tearDownCompletions();
 }
 

@@ -94,9 +94,36 @@ static int cdBuiltin(const stringViews cmd) {
     return 0;
 }
 
+typedef struct {
+    string name; // name of the command
+    string path; // path to the completion
+} UserCompletion;
+
+typedef struct {
+    UserCompletion *items;
+    size_t cnt, cap;
+} UserCompletions;
+
+static UserCompletions USER_COMPLETIONS = {0};
+
 static int completeBuiltin(const stringViews cmd) {
     UNUSED(cmd);
-    TODO("make complete builtin work");
+    stringView flag = cmd.items[0];
+    if (stringsEqual(flag, svConst("-p"))) {
+        stringView name = cmd.items[1];
+        for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+            UserCompletion uc = USER_COMPLETIONS.items[i];
+            if (stringsEqual(name, uc.name)) {
+                printf("complete -C '%.*s' %.*s\n", (int)uc.path.cnt,
+                       uc.path.items, (int)name.cnt, name.items);
+                return 0;
+            }
+        }
+
+        printf("complete: %.*s: no completion specification\n", (int)name.cnt,
+               name.items);
+        return 0;
+    }
     return 0;
 }
 
@@ -227,6 +254,12 @@ static inline void tearDownShell(int argc, char *argv[]) {
 
     da_free(PATH_ARR);
     freeRedirects(&REDIRECTS);
+    for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+        UserCompletion uc = USER_COMPLETIONS.items[i];
+        free_string(uc.name);
+        free_string(uc.path);
+    }
+    da_free(USER_COMPLETIONS);
     tearDownCompletions();
 }
 

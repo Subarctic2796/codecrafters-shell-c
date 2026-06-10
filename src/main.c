@@ -138,7 +138,6 @@ typedef struct {
 static UserCompletions USER_COMPLETIONS = {0};
 
 static int completeBuiltin(const stringViews cmd) {
-    UNUSED(cmd);
     stringView flag = cmd.items[0];
     if (stringsEqual(flag, svConst("-p"))) {
         stringView name = cmd.items[1];
@@ -165,15 +164,6 @@ static int completeBuiltin(const stringViews cmd) {
 
 static int jobsBuiltin(const stringViews cmd) {
     UNUSED(cmd);
-    // update jobs arr
-    size_t cnt = 0;
-    for (size_t i = 0; i < JOBS.cnt; i++) {
-        if (JOBS.items[i].status != JS_DONE) {
-            JOBS.items[cnt] = JOBS.items[i];
-            cnt++;
-        }
-    }
-    JOBS.cnt = cnt;
 
     for (size_t i = 0; i < JOBS.cnt; i++) {
         Job job = JOBS.items[i];
@@ -184,7 +174,12 @@ static int jobsBuiltin(const stringViews cmd) {
         switch (result) {
         case -1: break;
         case 0:  break;
-        default: job.status = JS_DONE; break;
+        default: {
+            if (WIFEXITED(status) || WIFSIGNALED(status)) {
+                JOBS.items[i].status = JS_DONE;
+                job.status = JS_DONE;
+            }
+        } break;
         }
 
         // display
@@ -200,14 +195,14 @@ static int jobsBuiltin(const stringViews cmd) {
     }
 
     // update jobs arr
-    size_t cnt = 0;
-    for (size_t i = 0; i < JOBS.cnt; i++) {
-        if (JOBS.items[i].status != JS_DONE) {
-            JOBS.items[cnt] = JOBS.items[i];
-            cnt++;
+    size_t cnt = JOBS.cnt;
+    for (size_t i = 0; i < cnt; i++) {
+        Job job = JOBS.items[i];
+        if (job.status == JS_DONE) {
+            free_string(job.name);
+            da_remove_unordered(&JOBS, i);
         }
     }
-    JOBS.cnt = cnt;
     return 0;
 }
 

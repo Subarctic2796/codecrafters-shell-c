@@ -204,6 +204,18 @@ static int jobsBuiltin(const stringViews cmd) {
 
 static int historyBuiltin(const stringViews cmd) {
     UNUSED(cmd);
+
+    HISTORY_STATE *state = history_get_history_state();
+    if (state->length == 0) {
+        printf("    1 history\n");
+        return 0;
+    }
+
+    for (int i = 0; i < state->length; i++) {
+        HIST_ENTRY *entry = state->entries[i];
+        printf("    %d %s\n", i + 1, entry->line);
+    }
+
     return 0;
 }
 
@@ -341,7 +353,7 @@ static void execCmd() {
     tearDownRedirects(&REDIRECTS);
 }
 
-static inline void expandCmd(Parser *p, const stringView s) {
+static inline bool expandCmd(Parser *p, const stringView s) {
 #ifdef DEBUG
     Lexer *lex = getLexer(p);
     initLexer(lex, s);
@@ -352,13 +364,15 @@ static inline void expandCmd(Parser *p, const stringView s) {
 #endif // DEBUG
 
     // parse command line
-    parse(p, s);
+    bool result = parse(p, s);
 
 #ifdef DEBUG
     printCOMMAND();
     printCOMMAND_ARR();
     printRedirects(REDIRECTS);
 #endif // DEBUG
+
+    return result;
 }
 
 static inline stringView makeCmdSv(char *input) {
@@ -428,8 +442,9 @@ int main(int argc, char *argv[]) {
 
         stringView CMD_SV = makeCmdSv(input);
         if (CMD_SV.cnt == 0) continue;
-        expandCmd(PARSER, CMD_SV);
+        if (!expandCmd(PARSER, CMD_SV)) continue;
 
+        add_history(CMD_SV.items);
         execCmd();
     }
 

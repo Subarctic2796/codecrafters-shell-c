@@ -202,11 +202,16 @@ static int jobsBuiltin(const stringViews cmd) {
     return 0;
 }
 
+static int historyBuiltin(const stringViews cmd) {
+    UNUSED(cmd);
+    return 0;
+}
+
 const Builtin BUILTINS[] = {
     BUILTIN("echo", echoBuiltin), BUILTIN("exit", exitBuiltin),
     BUILTIN("type", typeBuiltin), BUILTIN("pwd", pwdBuiltin),
     BUILTIN("cd", cdBuiltin),     BUILTIN("complete", completeBuiltin),
-    BUILTIN("jobs", jobsBuiltin),
+    BUILTIN("jobs", jobsBuiltin), BUILTIN("history", historyBuiltin),
 };
 
 // if arg is a builtin return the index

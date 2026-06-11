@@ -47,6 +47,7 @@ typedef struct {
 stringView HOME = {0};
 stringView PATH = {0};
 stringViews PATH_ARR = {0};
+stringView HISTFILE = {0};
 
 // THE COMMAND GLOBALS
 // the cmd string
@@ -407,12 +408,16 @@ static inline void setupShell(int argc, char *argv[]) {
     HOME = svFromCstrN(getenv("HOME"), PATH_MAX);
     PATH = svFromCstrN(getenv("PATH"), PATH_MAX);
     PATH_ARR = svSplitChar(PATH, ':');
+    HISTFILE = svFromCstrN(getenv("HISTFILE"), PATH_MAX);
 
     // reset redirects
     resetRedirects(&REDIRECTS);
 
     // setup completions
     setupCompletions(ARRAY_LEN(BUILTINS));
+
+    // setup history
+    read_history(HISTFILE.items);
 }
 
 static inline void tearDownShell(int argc, char *argv[]) {
@@ -435,6 +440,8 @@ static inline void tearDownShell(int argc, char *argv[]) {
     da_free(JOBS);
 
     tearDownCompletions();
+
+    write_history(HISTFILE.items);
 }
 
 int main(int argc, char *argv[]) {

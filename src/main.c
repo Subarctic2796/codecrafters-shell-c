@@ -166,19 +166,16 @@ static int jobsBuiltin(const stringViews cmd) {
     UNUSED(cmd);
 
     for (size_t i = 0; i < JOBS.cnt; i++) {
-        Job job = JOBS.items[i];
+        Job *job = &JOBS.items[i];
 
         // check if done
         int status;
-        pid_t result = waitpid(job.pid, &status, WNOHANG);
+        pid_t result = waitpid(job->pid, &status, WNOHANG);
         switch (result) {
         case -1: break;
         case 0:  break;
         default: {
-            if (WIFEXITED(status) || WIFSIGNALED(status)) {
-                JOBS.items[i].status = JS_DONE;
-                job.status = JS_DONE;
-            }
+            if (WIFEXITED(status) || WIFSIGNALED(status)) job->status = JS_DONE;
         } break;
         }
 
@@ -189,17 +186,16 @@ static int jobsBuiltin(const stringViews cmd) {
         } else if (i == JOBS.cnt - 1) {
             kind = '+';
         }
-        const char *amp = job.status == JS_RUNNING ? " &" : "";
-        printf("[%d]%c  %-24s%s%s\n", job.number, kind,
-               JobStatusString(job.status), job.name.items, amp);
+        const char *amp = job->status == JS_RUNNING ? " &" : "";
+        printf("[%d]%c  %-24s%s%s\n", job->number, kind,
+               JobStatusString(job->status), job->name.items, amp);
     }
 
     // update jobs arr
     size_t cnt = JOBS.cnt;
     for (size_t i = 0; i < cnt; i++) {
-        Job job = JOBS.items[i];
-        if (job.status == JS_DONE) {
-            free_string(job.name);
+        if (JOBS.items[i].status == JS_DONE) {
+            free_string(JOBS.items[i].name);
             da_remove_unordered(&JOBS, i);
         }
     }
@@ -246,6 +242,45 @@ static int typeBuiltin(const stringViews cmd) {
         break;
     }
     return 0;
+}
+
+static void reapJobs() {
+    for (size_t i = 0; i < JOBS.cnt; i++) {
+        Job *job = &JOBS.items[i];
+
+        // check if done
+        int status;
+        pid_t result = waitpid(job->pid, &status, WNOHANG);
+        switch (result) {
+        case -1: break;
+        case 0:  break;
+        default: {
+            if (WIFEXITED(status) || WIFSIGNALED(status)) job->status = JS_DONE;
+        } break;
+        }
+
+        if (job->status != JS_DONE) continue;
+
+        // display
+        char kind = ' ';
+        if (i == JOBS.cnt - 2) {
+            kind = '-';
+        } else if (i == JOBS.cnt - 1) {
+            kind = '+';
+        }
+        const char *amp = job->status == JS_RUNNING ? " &" : "";
+        printf("[%d]%c  %-24s%s%s\n", job->number, kind,
+               JobStatusString(job->status), job->name.items, amp);
+    }
+
+    // update jobs arr
+    size_t cnt = JOBS.cnt;
+    for (size_t i = 0; i < cnt; i++) {
+        if (JOBS.items[i].status == JS_DONE) {
+            free_string(JOBS.items[i].name);
+            da_remove_unordered(&JOBS, i);
+        }
+    }
 }
 
 static void execCmd() {
@@ -382,6 +417,7 @@ int main(int argc, char *argv[]) {
             input = NULL;
         }
 
+        reapJobs();
         input = readline("$ ");
         if (input == NULL) break;
 

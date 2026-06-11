@@ -205,6 +205,12 @@ static int jobsBuiltin(const stringViews cmd) {
 static int historyBuiltin(const stringViews cmd) {
     HISTORY_STATE *state = history_get_history_state();
 
+    stringView arg = cmd.items[0];
+    if (stringsEqual(arg, svConst("-r"))) {
+        read_history(cmd.items[1].items);
+        return 0;
+    }
+
     int start = 0;
     if (cmd.cnt - 1 != 0) {
         int tmp = atoi(cmd.items[0].items);

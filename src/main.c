@@ -433,13 +433,12 @@ static inline void tearDownShell(int argc, char *argv[]) {
         free_string(uc.path);
     }
     da_free(USER_COMPLETIONS);
+    tearDownCompletions();
 
     for (size_t i = 0; i < JOBS.cnt; i++) {
         free_string(JOBS.items[i].name);
     }
     da_free(JOBS);
-
-    tearDownCompletions();
 
     write_history(HISTFILE.items);
 }

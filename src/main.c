@@ -209,6 +209,9 @@ static int historyBuiltin(const stringViews cmd) {
     if (stringsEqual(arg, svConst("-r"))) {
         read_history(cmd.items[1].items);
         return 0;
+    } else if (stringsEqual(arg, svConst("-w"))) {
+        write_history(cmd.items[1].items);
+        return 0;
     }
 
     int start = 0;

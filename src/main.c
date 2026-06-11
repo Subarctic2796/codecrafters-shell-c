@@ -212,6 +212,10 @@ static int historyBuiltin(const stringViews cmd) {
     } else if (stringsEqual(arg, svConst("-w"))) {
         write_history(cmd.items[1].items);
         return 0;
+    } else if (stringsEqual(arg, svConst("-a"))) {
+        append_history(history_length - history_lines_written_to_file,
+                       cmd.items[1].items);
+        return 0;
     }
 
     int start = 0;

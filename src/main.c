@@ -203,15 +203,15 @@ static int jobsBuiltin(const stringViews cmd) {
 }
 
 static int historyBuiltin(const stringViews cmd) {
-    UNUSED(cmd);
-
     HISTORY_STATE *state = history_get_history_state();
-    if (state->length == 0) {
-        printf("    1 history\n");
-        return 0;
+
+    int start = 0;
+    if (cmd.cnt - 1 != 0) {
+        int tmp = atoi(cmd.items[0].items);
+        start = state->length - tmp;
     }
 
-    for (int i = 0; i < state->length; i++) {
+    for (int i = start; i < state->length; i++) {
         HIST_ENTRY *entry = state->entries[i];
         printf("    %d %s\n", i + 1, entry->line);
     }

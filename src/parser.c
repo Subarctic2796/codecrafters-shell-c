@@ -2,6 +2,7 @@
 
 #include "common.h"
 #include "lexer.h"
+#include "maps.h"
 #include "parser.h"
 #include "redirects.h"
 
@@ -13,6 +14,7 @@ extern stringView COMMAND_ARR_BUFFER[1025];
 extern stringViews COMMAND_ARR;
 extern Redirects REDIRECTS;
 extern bool COMMAND_IN_BKG;
+extern StrStrMap ENV;
 
 typedef struct Parser {
     bool hadError, panicMode;
@@ -68,8 +70,6 @@ static void advance(Parser *p) {
 //     errorAtCur(p, msg);
 // }
 
-static inline bool check(Parser *p, TokenType t) { return p->cur.type == t; }
-
 static inline bool checkAny(Parser *p, int n, ...) {
     va_list ap;
     va_start(ap, n);
@@ -84,6 +84,8 @@ static inline bool checkAny(Parser *p, int n, ...) {
     va_end(ap);
     return found;
 }
+
+static inline bool check(Parser *p, TokenType t) { return p->cur.type == t; }
 
 static bool match(Parser *p, TokenType t) {
     if (!check(p, t)) return false;
@@ -128,7 +130,7 @@ static inline void addCommand(const Parser *p, const stringView cmd) {
 
 // do double or single quote
 // returns true if need to ignore quoting
-static bool parseQuoting(Parser *p, TokenType type) {
+static inline bool parseQuoting(Parser *p, TokenType type) {
     Token quoted = p->prv;
     if (quoted.cnt == 0) return true;
 
@@ -146,6 +148,77 @@ static bool parseQuoting(Parser *p, TokenType type) {
     addCommand(p, svLit(start, n));
     COMMAND_BUFFER_SV.cnt += n;
     return false;
+}
+
+static inline void parseRedirect(Parser *p, TokenType t) {
+    Token redirect = p->prv;
+    bool isStdout = false;
+    if (t == TOKEN_SINGLE_REDIRECT) {
+        isStdout = stringsEqual(redirect.lexeme, svConst(">")) ||
+                   stringsEqual(redirect.lexeme, svConst("1>"));
+    } else {
+        isStdout = stringsEqual(redirect.lexeme, svConst(">>")) ||
+                   stringsEqual(redirect.lexeme, svConst("1>>"));
+    }
+
+    if (check(p, TOKEN_EOF)) {
+        error(p, "expected file name after redirect");
+    }
+    match(p, TOKEN_SPACE);
+
+    advance(p);
+    Token file = p->prv;
+
+    size_t len = unescapeString(file.lexeme, NULL);
+    if (isStdout) {
+        if (t == TOKEN_DOUBLE_REDIRECT) REDIRECTS.stdoutAppend = true;
+        da_reserve(&REDIRECTS.stdoutFile, len + 1);
+        unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
+        REDIRECTS.stdoutFile.cnt = len;
+        da_append(&REDIRECTS.stdoutFile, '\0');
+    } else {
+        if (t == TOKEN_DOUBLE_REDIRECT) REDIRECTS.stderrAppend = true;
+        da_reserve(&REDIRECTS.stderrFile, len + 1);
+        unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
+        REDIRECTS.stderrFile.cnt = len;
+        da_append(&REDIRECTS.stderrFile, '\0');
+    }
+}
+
+static inline void parseIdent(Parser *p, bool *ignoredQuote) {
+    Token ident = p->prv;
+    int n = 0;
+    const char *start = COMMAND_BUFFER + p->offset;
+    if (stringsEqual(ident.lexeme, svConst("~"))) {
+        n = emitString(p, HOME);
+    } else {
+        n = emitToken(p, ident);
+    }
+
+    p->offset += n;
+
+    while (check(p, TOKEN_IDENT) && !check(p, TOKEN_EOF)) {
+        advance(p);
+        int tn = emitToken(p, p->prv);
+        p->offset += tn;
+        n += tn;
+    }
+
+    if (checkAny(p, 2, TOKEN_SINGLE_QUOTE, TOKEN_DOUBLE_QUOTE) &&
+        p->cur.cnt != 0) {
+        advance(p);
+        int tn = emitToken(p, p->prv);
+        p->offset += tn;
+        n += tn;
+    }
+
+    if (*ignoredQuote) {
+        COMMAND_ARR.items[COMMAND_ARR.cnt - 1].cnt += n;
+        *ignoredQuote = false;
+    } else {
+        addCommand(p, svLit(start, n));
+    }
+    COMMAND_BUFFER_SV.cnt += n;
 }
 
 static inline void resetParser(Parser *p, const stringView src) {
@@ -174,98 +247,30 @@ bool parse(Parser *p, const stringView src) {
             }
             ignoredQuote = false;
         } else if (match(p, TOKEN_IDENT)) {
-            Token ident = p->prv;
-            int n = 0;
-            const char *start = COMMAND_BUFFER + p->offset;
-            if (stringsEqual(ident.lexeme, svConst("~"))) {
-                n = emitString(p, HOME);
-            } else {
-                n = emitToken(p, ident);
-            }
-
-            p->offset += n;
-
-            while (check(p, TOKEN_IDENT) && !check(p, TOKEN_EOF)) {
-                advance(p);
-                int tn = emitToken(p, p->prv);
-                p->offset += tn;
-                n += tn;
-            }
-
-            if (checkAny(p, 2, TOKEN_SINGLE_QUOTE, TOKEN_DOUBLE_QUOTE) &&
-                p->cur.cnt != 0) {
-                advance(p);
-                int tn = emitToken(p, p->prv);
-                p->offset += tn;
-                n += tn;
-            }
-
-            if (ignoredQuote) {
-                COMMAND_ARR.items[COMMAND_ARR.cnt - 1].cnt += n;
-                ignoredQuote = false;
-            } else {
-                addCommand(p, svLit(start, n));
-            }
-            COMMAND_BUFFER_SV.cnt += n;
+            parseIdent(p, &ignoredQuote);
         } else if (match(p, TOKEN_DOUBLE_QUOTE)) {
             ignoredQuote = parseQuoting(p, TOKEN_DOUBLE_QUOTE);
         } else if (match(p, TOKEN_SINGLE_QUOTE)) {
             ignoredQuote = parseQuoting(p, TOKEN_SINGLE_QUOTE);
         } else if (match(p, TOKEN_DOUBLE_REDIRECT)) {
-            Token redirect = p->prv;
-            bool isStdout = stringsEqual(redirect.lexeme, svConst(">>")) ||
-                            stringsEqual(redirect.lexeme, svConst("1>>"));
-
-            if (check(p, TOKEN_EOF)) {
-                error(p, "expected file name after redirect");
-            }
-            match(p, TOKEN_SPACE);
-
-            advance(p);
-            Token file = p->prv;
-
-            size_t len = unescapeString(file.lexeme, NULL);
-            if (isStdout) {
-                REDIRECTS.stdoutAppend = true;
-                da_reserve(&REDIRECTS.stdoutFile, len + 1);
-                unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
-                REDIRECTS.stdoutFile.cnt = len;
-                da_append(&REDIRECTS.stdoutFile, '\0');
-            } else {
-                REDIRECTS.stderrAppend = true;
-                da_reserve(&REDIRECTS.stderrFile, len + 1);
-                unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
-                REDIRECTS.stderrFile.cnt = len;
-                da_append(&REDIRECTS.stderrFile, '\0');
-            }
+            parseRedirect(p, TOKEN_DOUBLE_REDIRECT);
         } else if (match(p, TOKEN_SINGLE_REDIRECT)) {
-            Token redirect = p->prv;
-            bool isStdout = stringsEqual(redirect.lexeme, svConst(">")) ||
-                            stringsEqual(redirect.lexeme, svConst("1>"));
-
-            if (check(p, TOKEN_EOF)) {
-                error(p, "expected file name after redirect");
-                return !p->hadError;
-            }
-            match(p, TOKEN_SPACE);
-
-            advance(p);
-            Token file = p->prv;
-
-            size_t len = unescapeString(file.lexeme, NULL);
-            if (isStdout) {
-                da_reserve(&REDIRECTS.stdoutFile, len + 1);
-                unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
-                REDIRECTS.stdoutFile.cnt = len;
-                da_append(&REDIRECTS.stdoutFile, '\0');
-            } else {
-                da_reserve(&REDIRECTS.stderrFile, len + 1);
-                unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
-                REDIRECTS.stderrFile.cnt = len;
-                da_append(&REDIRECTS.stderrFile, '\0');
-            }
+            parseRedirect(p, TOKEN_SINGLE_REDIRECT);
         } else if (match(p, TOKEN_AMPERSAND)) {
             COMMAND_IN_BKG = true;
+        } else if (match(p, TOKEN_VAR)) {
+            Token var = p->prv;
+            const char *start = COMMAND_BUFFER + p->offset;
+            int n = 0;
+
+            string value = {0};
+            if (StrStrMapGet(&ENV, var.lexeme, &value)) {
+                n = emitString(p, value);
+            }
+            p->offset += n;
+
+            addCommand(p, svLit(start, n));
+            COMMAND_BUFFER_SV.cnt += n;
         } else {
             TODO(TokenTypeString(p->cur.type));
         }

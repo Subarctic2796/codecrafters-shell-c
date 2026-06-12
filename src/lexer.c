@@ -20,6 +20,9 @@ static inline Token makeToken(const Lexer *l, TokenType type) {
     case TOKEN_DOUBLE_QUOTE:
     case TOKEN_SINGLE_QUOTE:
         return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 2}};
+    case TOKEN_VAR:
+        return (Token){TOKEN_VAR,
+                       .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
     case TOKEN_ESCAPED_CHAR:
         return (Token){TOKEN_IDENT,
                        .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
@@ -108,7 +111,13 @@ Token scanToken(Lexer *l) {
         return matchMakeToken(l, '>', TOKEN_DOUBLE_REDIRECT,
                               TOKEN_SINGLE_REDIRECT);
     case '&': return makeToken(l, TOKEN_AMPERSAND);
-    default:  {
+    case '$': {
+        while (!isspace(peek(l)) && !isAtEnd(l)) {
+            advance(l);
+        }
+        return makeToken(l, TOKEN_VAR);
+    }
+    default: {
         bool stop = false;
         while (!isAtEnd(l)) {
             char pk = peek(l);
@@ -116,6 +125,7 @@ Token scanToken(Lexer *l) {
             switch (pk) {
             case '\'':
             case '"':
+            case '$':
             case '\\': stop = true; break;
             }
             if (stop) break;

@@ -298,6 +298,15 @@ static inline uint32_t hashBits(uint64_t hash) {
     return (uint32_t)(hash & 0x3fffffff);
 }
 
+static inline bool isValidIdent(const stringView ident) {
+    if (isdigit(ident.items[0])) return false;
+    for (size_t i = 0; i < ident.cnt; i++) {
+        char c = ident.items[i];
+        if (!(isalnum(c) || c == '_')) return false;
+    }
+    return true;
+}
+
 #define COMMAND_BUFFER_MAX 1024 * 1024
 // #define DEBUG
 

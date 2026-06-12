@@ -32,4 +32,4 @@ clean:
 	$(RM) -r $(BIN) ./$(OBJ)
 
 run: build
-	@./$(BIN)
+	@HISTFILE=histfile ./$(BIN)

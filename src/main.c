@@ -67,6 +67,7 @@ Jobs JOBS = {0};
 
 // THE LOCAL GLOBALS
 static char FPATH_BUF[PATH_MAX] = {0};
+bool STOP = false;
 
 #ifdef DEBUG
 static inline void printCOMMAND() {
@@ -108,7 +109,7 @@ static int echoBuiltin(const stringViews cmd) {
 
 static int exitBuiltin(const stringViews cmd) {
     UNUSED(cmd);
-    exit(0);
+    STOP = true;
     return 0;
 }
 
@@ -408,7 +409,10 @@ static inline void setupShell(int argc, char *argv[]) {
     HOME = svFromCstrN(getenv("HOME"), PATH_MAX);
     PATH = svFromCstrN(getenv("PATH"), PATH_MAX);
     PATH_ARR = svSplitChar(PATH, ':');
-    HISTFILE = svFromCstrN(getenv("HISTFILE"), PATH_MAX);
+    const char *histfile = getenv("HISTFILE");
+    if (histfile != NULL) {
+        HISTFILE = svFromCstrN(histfile, PATH_MAX);
+    }
 
     // reset redirects
     resetRedirects(&REDIRECTS);
@@ -465,6 +469,7 @@ int main(int argc, char *argv[]) {
 
         add_history(CMD_SV.items);
         execCmd();
+        if (STOP) break;
     }
 
     tearDownShell(argc, argv);

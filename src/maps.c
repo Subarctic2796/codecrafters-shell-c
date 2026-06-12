@@ -54,14 +54,14 @@ static StrStrEntry *findStrStrEntry(StrStrEntry *entries, int cap, string key) {
 bool StrStrMapContains(StrStrMap *map, string key) {
     if (map->cnt == 0) return false;
 
-    StrStrEntry *entry = findStrStrEntry(map->items, map->cnt, key);
+    StrStrEntry *entry = findStrStrEntry(map->items, map->cap, key);
     return !stringEmpty(entry->key);
 }
 
 bool StrStrMapGet(StrStrMap *map, string key, string *value) {
     if (map->cnt == 0) return false;
 
-    StrStrEntry *entry = findStrStrEntry(map->items, map->cnt, key);
+    StrStrEntry *entry = findStrStrEntry(map->items, map->cap, key);
     if (stringEmpty(entry->key)) return false;
 
     *value = entry->value;
@@ -98,6 +98,9 @@ bool StrStrMapSet(StrStrMap *map, string key, string value) {
     StrStrEntry *entry = findStrStrEntry(map->items, map->cap, key);
     bool isNewKey = stringEmpty(entry->key);
     if (isNewKey && stringEmpty(entry->value)) map->cnt++;
+
+    if (!stringEmpty(entry->value)) free_string(entry->value);
+
     *entry = (StrStrEntry){key, value};
     return isNewKey;
 }
@@ -108,6 +111,8 @@ bool StrStrMapDelete(StrStrMap *map, string key) {
     StrStrEntry *entry = findStrStrEntry(map->items, map->cnt, key);
     if (stringEmpty(entry->key)) return false;
 
+    free_string(entry->key);
+    free_string(entry->value);
     *entry = (StrStrEntry){0};
     return true;
 }

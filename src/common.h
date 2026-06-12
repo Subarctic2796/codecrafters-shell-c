@@ -191,6 +191,7 @@ static inline bool stringsEqual(string a, string b) {
 static inline string stringCopy(const string s) {
     char *buf = (char *)malloc(s.cnt + 1);
     strncpy(buf, s.items, s.cnt + 1);
+    buf[s.cnt] = '\0';
     return (string){buf, s.cnt};
 }
 
@@ -201,6 +202,7 @@ static inline string stringFromCstr(const char *cstr) {
     size_t len = strlen(cstr);
     char *buf = (char *)malloc(len + 1);
     strncpy(buf, cstr, len + 1);
+    buf[len] = '\0';
     return (string){buf, len};
 }
 

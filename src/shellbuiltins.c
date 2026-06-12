@@ -146,13 +146,23 @@ static int historyBuiltin(const stringViews cmd) {
 extern StrStrMap ENV;
 static int declareBuiltin(const stringViews cmd) {
     switch (cmd.cnt - 1) {
+    case 1: {
+        stringViews split = svSplitChar(cmd.items[0], '=');
+
+        string key = split.items[0];
+        if (!StrStrMapContains(&ENV, key)) key = stringCopy(key);
+        StrStrMapSet(&ENV, key, stringCopy(split.items[1]));
+        da_free(split);
+    } break;
     case 2: {
         stringView flag = cmd.items[0];
         if (!stringsEqual(flag, svConst("-p"))) break;
-        stringView var = cmd.items[1];
 
+        stringView var = cmd.items[1];
         string value = {0};
         if (StrStrMapGet(&ENV, var, &value)) {
+            printf("declare -- %.*s=\"%s\"\n", (int)var.cnt, var.items,
+                   value.items);
         } else {
             printf("declare: %.*s: not found\n", (int)var.cnt, var.items);
         }

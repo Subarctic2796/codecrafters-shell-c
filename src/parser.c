@@ -232,7 +232,7 @@ static inline void parseVar(Parser *p) {
     }
     p->offset += n;
 
-    addCommand(p, svLit(start, n));
+    if (n != 0) addCommand(p, svLit(start, n));
     COMMAND_BUFFER_SV.cnt += n;
 }
 
@@ -284,12 +284,24 @@ bool parse(Parser *p, const stringView src) {
     COMMAND_BUFFER[COMMAND_BUFFER_SV.cnt++] = '\0';
 
     COMMAND_ARR.cnt = 0;
+    int shortenBy = 0;
     for (size_t i = 0; i < COMMAND_BUFFER_SV.cnt;) {
         int len = strnlen(COMMAND_BUFFER + i, 1024);
-        addCommand(p, svLit(COMMAND_BUFFER + i, len));
+        if (len == 0) {
+            shortenBy++;
+        } else {
+            addCommand(p, svLit(COMMAND_BUFFER + i, len));
+        }
         i += len + 1;
     }
     addCommand(p, (stringView){0});
+    COMMAND_BUFFER_SV.cnt -= shortenBy;
+
+    // int n = 0;
+    // for (size_t i = 0; i >= COMMAND_ARR.cnt; i--) {
+    //     stringView s = COMMAND_ARR.items[0];
+    //
+    // }
 
     return !p->hadError;
 }

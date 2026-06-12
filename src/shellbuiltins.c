@@ -144,6 +144,14 @@ static int historyBuiltin(const stringViews cmd) {
     return 0;
 }
 
+static inline bool declareIsValidIdent(const stringView ident) {
+    if (isdigit(ident.items[0])) return false;
+    for (size_t i = 0; i < ident.cnt; i++) {
+        if (!isalnum(ident.items[i])) return false;
+    }
+    return true;
+}
+
 extern StrStrMap ENV;
 static int declareBuiltin(const stringViews cmd) {
     switch (cmd.cnt - 1) {
@@ -151,7 +159,7 @@ static int declareBuiltin(const stringViews cmd) {
         stringViews split = svSplitChar(cmd.items[0], '=');
 
         string key = split.items[0];
-        if (isdigit(key.items[0])) {
+        if (!declareIsValidIdent(key)) {
             printf("declare: `%s': not a valid identifier\n", key.items);
             break;
         }

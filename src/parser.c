@@ -221,6 +221,21 @@ static inline void parseIdent(Parser *p, bool *ignoredQuote) {
     COMMAND_BUFFER_SV.cnt += n;
 }
 
+static inline void parseVar(Parser *p) {
+    Token var = p->prv;
+    const char *start = COMMAND_BUFFER + p->offset;
+    int n = 0;
+
+    string value = {0};
+    if (StrStrMapGet(&ENV, var.lexeme, &value)) {
+        n = emitString(p, value);
+    }
+    p->offset += n;
+
+    addCommand(p, svLit(start, n));
+    COMMAND_BUFFER_SV.cnt += n;
+}
+
 static inline void resetParser(Parser *p, const stringView src) {
     *p = (Parser){0};
     initLexer(&p->lexer, src);
@@ -259,18 +274,9 @@ bool parse(Parser *p, const stringView src) {
         } else if (match(p, TOKEN_AMPERSAND)) {
             COMMAND_IN_BKG = true;
         } else if (match(p, TOKEN_VAR)) {
-            Token var = p->prv;
-            const char *start = COMMAND_BUFFER + p->offset;
-            int n = 0;
-
-            string value = {0};
-            if (StrStrMapGet(&ENV, var.lexeme, &value)) {
-                n = emitString(p, value);
-            }
-            p->offset += n;
-
-            addCommand(p, svLit(start, n));
-            COMMAND_BUFFER_SV.cnt += n;
+            parseVar(p);
+        } else if (match(p, TOKEN_VAR_X)) {
+            parseVar(p);
         } else {
             TODO(TokenTypeString(p->cur.type));
         }

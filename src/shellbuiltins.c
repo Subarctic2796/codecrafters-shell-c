@@ -145,7 +145,20 @@ static int historyBuiltin(const stringViews cmd) {
 
 extern StrStrMap ENV;
 static int declareBuiltin(const stringViews cmd) {
-    UNUSED(cmd);
+    switch (cmd.cnt - 1) {
+    case 2: {
+        stringView flag = cmd.items[0];
+        if (!stringsEqual(flag, svConst("-p"))) break;
+        stringView var = cmd.items[1];
+
+        string value = {0};
+        if (StrStrMapGet(&ENV, var, &value)) {
+        } else {
+            printf("declare: %.*s: not found\n", (int)var.cnt, var.items);
+        }
+    } break;
+    default: break;
+    }
     return 0;
 }
 

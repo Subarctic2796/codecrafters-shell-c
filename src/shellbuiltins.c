@@ -147,7 +147,8 @@ static int historyBuiltin(const stringViews cmd) {
 static inline bool declareIsValidIdent(const stringView ident) {
     if (isdigit(ident.items[0])) return false;
     for (size_t i = 0; i < ident.cnt; i++) {
-        if (!isalnum(ident.items[i])) return false;
+        char c = ident.items[i];
+        if (!(isalnum(c) || c == '_')) return false;
     }
     return true;
 }

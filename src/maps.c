@@ -3,13 +3,17 @@
 
 #define MAP_MAX_LOAD 0.75
 
+static inline void freeStrStrEntry(StrStrEntry *entry) {
+    free_string(entry->key);
+    free_string(entry->value);
+    *entry = (StrStrEntry){0};
+}
+
 void freeStrStrMap(StrStrMap *map) {
     for (size_t i = 0; i < map->cap; i++) {
-        StrStrEntry entry = map->items[i];
-        if (stringEmpty(entry.key)) continue;
-
-        free_string(entry.key);
-        free_string(entry.value);
+        StrStrEntry *entry = &map->items[i];
+        if (stringEmpty(entry->key)) continue;
+        freeStrStrEntry(entry);
     }
 
     da_free(*map);
@@ -18,11 +22,8 @@ void freeStrStrMap(StrStrMap *map) {
 
 void StrStrMapClear(StrStrMap *map) {
     for (size_t i = 0; i < map->cap; i++) {
-        StrStrEntry entry = map->items[i];
-        if (!stringEmpty(entry.key)) {
-            free_string(entry.key);
-            free_string(entry.value);
-        }
+        StrStrEntry *entry = &map->items[i];
+        if (!stringEmpty(entry->key)) freeStrStrEntry(entry);
         map->items[i] = (StrStrEntry){0};
     }
     map->cnt = 0;
@@ -101,7 +102,8 @@ bool StrStrMapSet(StrStrMap *map, string key, string value) {
 
     if (!stringEmpty(entry->value)) free_string(entry->value);
 
-    *entry = (StrStrEntry){key, value};
+    entry->value = value;
+    if (isNewKey) entry->key = key;
     return isNewKey;
 }
 
@@ -111,8 +113,6 @@ bool StrStrMapDelete(StrStrMap *map, string key) {
     StrStrEntry *entry = findStrStrEntry(map->items, map->cnt, key);
     if (stringEmpty(entry->key)) return false;
 
-    free_string(entry->key);
-    free_string(entry->value);
-    *entry = (StrStrEntry){0};
+    freeStrStrEntry(entry);
     return true;
 }

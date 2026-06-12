@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 
 #include <linux/limits.h>
@@ -150,6 +151,11 @@ static int declareBuiltin(const stringViews cmd) {
         stringViews split = svSplitChar(cmd.items[0], '=');
 
         string key = split.items[0];
+        if (isdigit(key.items[0])) {
+            printf("declare: `%s': not a valid identifier\n", key.items);
+            break;
+        }
+
         if (!StrStrMapContains(&ENV, key)) key = stringCopy(key);
         StrStrMapSet(&ENV, key, stringCopy(split.items[1]));
         da_free(split);

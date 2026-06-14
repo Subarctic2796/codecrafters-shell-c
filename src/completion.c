@@ -39,7 +39,8 @@ char **completor(const char *input, int start, int end) {
 
     // use custom completions
     PARTS.cnt = 0;
-    stringView rlsv = svTrim(svFromCstr(rl_line_buffer));
+    int len_ = strlen(rl_line_buffer);
+    stringView rlsv = svTrim(svFromCstrN(rl_line_buffer, len_));
     svSplitCharToBuf(&PARTS, rlsv, ' ');
     stringView prog = PARTS.items[0];
 
@@ -65,6 +66,12 @@ char **completor(const char *input, int start, int end) {
              (int)prog.cnt, prog.items, (int)curCompleted.cnt,
              curCompleted.items, (int)rest.cnt, rest.items);
 
+    // add COMP_LINE and COMP_POINT to env
+    setenv("COMP_LINE", rl_line_buffer, 1);
+    static char pointBuf[11] = {0};
+    snprintf(pointBuf, sizeof(pointBuf), "%d", len_);
+    setenv("COMP_POINT", pointBuf, 1);
+
     // run command
     FILE *p = popen(COMMAND_BUFFER, "r");
     static char buf[1024] = {0};
@@ -74,6 +81,10 @@ char **completor(const char *input, int start, int end) {
         da_append(&USER_COMP_LIST, (char *)line.items);
     }
     pclose(p);
+
+    // remove COMP_LINE and COMP_POINT from env
+    unsetenv("COMP_LINE");
+    unsetenv("COMP_POINT");
 
     if (USER_COMP_LIST.cnt == 0) return NULL;
 

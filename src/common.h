@@ -105,8 +105,8 @@ typedef struct {
     size_t cnt, cap;
 } stringViews;
 
-static inline stringViews svSplitChar(const stringView s, const char delim) {
-    stringViews svs = {NULL, 0, 0};
+static inline void svSplitCharToBuf(stringViews *buf, const stringView s,
+                                    const char delim) {
     stringView sv = (stringView)s;
     while (sv.cnt != 0) {
         size_t i = 0;
@@ -114,22 +114,27 @@ static inline stringViews svSplitChar(const stringView s, const char delim) {
             i++;
         }
 
-        if (svs.cnt + 1 > svs.cap) {
-            if (svs.cap < 16) svs.cap = 16;
-            while (svs.cnt + 1 > svs.cap) {
-                svs.cap *= 2;
+        if (buf->cnt + 1 > buf->cap) {
+            if (buf->cap < 16) buf->cap = 16;
+            while (buf->cnt + 1 > buf->cap) {
+                buf->cap *= 2;
             }
-            svs.items =
-                (stringView *)realloc(svs.items, svs.cap * sizeof(*svs.items));
-            assert(svs.items != NULL && "Buy more RAM lol");
+            buf->items = (stringView *)realloc(buf->items,
+                                               buf->cap * sizeof(*buf->items));
+            assert(buf->items != NULL && "Buy more RAM lol");
         }
 
-        svs.items[svs.cnt++] = svLit(sv.items, i);
+        buf->items[buf->cnt++] = svLit(sv.items, i);
 
         if (i < sv.cnt) i++;
         sv.cnt -= i;
         sv.items += i;
     }
+}
+
+static inline stringViews svSplitChar(const stringView s, const char delim) {
+    stringViews svs = {NULL, 0, 0};
+    svSplitCharToBuf(&svs, s, delim);
     return svs;
 }
 

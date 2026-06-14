@@ -7,6 +7,7 @@
 #include "completion.h"
 #include "shellbuiltins.h"
 
+extern char COMMAND_BUFFER[COMMAND_BUFFER_MAX];
 extern stringView PATH;
 static stringViews EXECUTABLES = {0};
 
@@ -28,43 +29,55 @@ char *generator(const char *input, int state) {
     return NULL;
 }
 
+static stringViews PARTS = {0};
 char **completor(const char *input, int start, int end) {
     UNUSED(end);
-    int len = strlen(rl_line_buffer);
-
-    if (rl_line_buffer[len - 1] != ' ') {
-        if (start != 0) return NULL;
+    if (start == 0) {
         rl_attempted_completion_over = 1;
         return rl_completion_matches(input, generator);
     }
 
     // use custom completions
-    // TODO("implement user defined completions");
-    string tmp = stringCopy(svTrim(svLit(rl_line_buffer, len)));
+    PARTS.cnt = 0;
+    stringView rlsv = svTrim(svFromCstr(rl_line_buffer));
+    svSplitCharToBuf(&PARTS, rlsv, ' ');
+    stringView prog = PARTS.items[0];
+
+    // see if exists
     bool found = false;
     UserCompletion uc = {0};
     for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
         uc = USER_COMPLETIONS.items[i];
-        if (stringsEqual(tmp, uc.name)) {
+        if (stringsEqual(prog, uc.name)) {
             found = true;
             break;
         }
     }
-    if (!found) {
-        free_string(tmp);
-        return NULL;
-    }
+    if (!found) return NULL;
 
+    // build command
+    memset(COMMAND_BUFFER, 0, COMMAND_BUFFER_MAX);
+    stringView curCompleted = PARTS.items[PARTS.cnt - 1];
+    int len = uc.path.cnt + rlsv.cnt + 2;
+    stringView rest =
+        svLit(rlsv.items + 1 + prog.cnt, rlsv.cnt - (curCompleted.cnt + 1));
+    snprintf(COMMAND_BUFFER, len, "%s %.*s %.*s %.*s", uc.path.items,
+             (int)prog.cnt, prog.items, (int)curCompleted.cnt,
+             curCompleted.items, (int)rest.cnt, rest.items);
+
+    // run command
+    FILE *p = popen(COMMAND_BUFFER, "r");
     static char buf[1024] = {0};
-    FILE *p = popen(uc.path.items, "r");
     while (fgets(buf, sizeof(buf), p)) {
+        // add completions to list
         string line = stringCopy(svTrim(svFromCstrN(buf, 1024)));
         da_append(&USER_COMP_LIST, (char *)line.items);
     }
-    da_append(&USER_COMP_LIST, NULL);
     pclose(p);
 
-    free_string(tmp);
+    if (USER_COMP_LIST.cnt == 0) return NULL;
+
+    da_append(&USER_COMP_LIST, NULL);
     return USER_COMP_LIST.items;
 }
 
@@ -118,6 +131,7 @@ void tearDownCompletions() {
         if (comp != NULL) free(comp);
     }
     da_free(USER_COMP_LIST);
+    da_free(PARTS);
 
     for (size_t i = 0; i < EXECUTABLES.cnt; i++) {
         free_string(EXECUTABLES.items[i]);

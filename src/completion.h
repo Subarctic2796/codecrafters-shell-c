@@ -3,6 +3,13 @@
 
 #include <stddef.h>
 
+typedef struct {
+    char **items;
+    size_t cnt, cap;
+} UserCompList;
+
+extern UserCompList USER_COMP_LIST;
+
 void setupCompletions(const size_t builtinsLen);
 void tearDownCompletions();
 

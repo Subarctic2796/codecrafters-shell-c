@@ -110,6 +110,9 @@ static void execCmd() {
 
     switch (type) {
     case -2:
+        // TODO: `$ ./script`
+        // does not work as typeXBuiltin does not look for exe's in
+        // the current dir so it will return -2 which is technically wrong
         printf("%.*s: command not found\n", (int)cmd.items[0].cnt,
                cmd.items[0].items);
         break;
@@ -224,12 +227,6 @@ static inline void tearDownShell(int argc, char *argv[]) {
     freeRedirects(&REDIRECTS);
     freeStrStrMap(&ENV);
 
-    for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-        UserCompletion uc = USER_COMPLETIONS.items[i];
-        free_string(uc.name);
-        free_string(uc.path);
-    }
-    da_free(USER_COMPLETIONS);
     tearDownCompletions();
 
     for (size_t i = 0; i < JOBS.cnt; i++) {
@@ -240,6 +237,26 @@ static inline void tearDownShell(int argc, char *argv[]) {
     write_history(HISTFILE.items);
 }
 
+static inline char *readInput(char *input) {
+    // clear custom completions
+    for (size_t i = 0; i < USER_COMP_LIST.cnt; i++) {
+        char *comp = USER_COMP_LIST.items[i];
+        if (comp != NULL) free(comp);
+    }
+    USER_COMP_LIST.cnt = 0;
+
+    // read input
+    if (input != NULL) {
+        free(input);
+        input = NULL;
+    }
+
+    reapJobs();
+    input = readline("$ ");
+    if (input == NULL) return NULL;
+    return input;
+}
+
 int main(int argc, char *argv[]) {
     setupShell(argc, argv);
 
@@ -247,13 +264,7 @@ int main(int argc, char *argv[]) {
     Parser *PARSER = (Parser *)PARSER_BUF;
     char *input = NULL;
     for (;;) {
-        if (input != NULL) {
-            free(input);
-            input = NULL;
-        }
-
-        reapJobs();
-        input = readline("$ ");
+        input = readInput(input);
         if (input == NULL) break;
 
         stringView CMD_SV = makeCmdSv(input);

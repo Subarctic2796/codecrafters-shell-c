@@ -69,6 +69,22 @@ static int completeBuiltin(const stringViews cmd) {
                              stringCopy(cmd.items[2])};
         da_append(&USER_COMPLETIONS, uc);
         return 0;
+    } else if (stringsEqual(flag, svConst("-r"))) {
+        stringView name = cmd.items[1];
+        int idx = -1;
+        UserCompletion uc = {0};
+        for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+            uc = USER_COMPLETIONS.items[i];
+            if (stringsEqual(name, uc.name)) {
+                idx = (int)i;
+                break;
+            }
+        }
+        if (idx == -1) return 0;
+
+        free_string(uc.name);
+        free_string(uc.path);
+        da_remove_unordered(&USER_COMPLETIONS, idx);
     }
     return 0;
 }

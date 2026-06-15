@@ -1,10 +1,10 @@
 #ifndef INCLUDE_SRC_COMPLETION_H_
 #define INCLUDE_SRC_COMPLETION_H_
 
-#include <stddef.h>
+#include "common.h"
 
 typedef struct {
-    char **items;
+    string *items;
     size_t cnt, cap;
 } UserCompList;
 

@@ -21,9 +21,25 @@ char *generator(const char *input, int state) {
     }
 
     while (i < EXECUTABLES.cnt) {
-        stringView name = EXECUTABLES.items[i++];
+        string name = EXECUTABLES.items[i++];
         if (strncmp(name.items, input, len) == 0) {
             return strndup(name.items, name.cnt);
+        }
+    }
+    return NULL;
+}
+
+char *user_generator(const char *input, int state) {
+    static size_t i, len;
+    if (state == 0) {
+        i = 0;
+        len = strnlen(input, 1024);
+    }
+
+    while (i < USER_COMP_LIST.cnt) {
+        string comp = USER_COMP_LIST.items[i++];
+        if (strncmp(comp.items, input, len) == 0) {
+            return strndup(comp.items, comp.cnt);
         }
     }
     return NULL;
@@ -32,10 +48,8 @@ char *generator(const char *input, int state) {
 static stringViews PARTS = {0};
 char **completor(const char *input, int start, int end) {
     UNUSED(end);
-    if (start == 0) {
-        rl_attempted_completion_over = 1;
-        return rl_completion_matches(input, generator);
-    }
+    rl_attempted_completion_over = 1;
+    if (start == 0) return rl_completion_matches(input, generator);
 
     // use custom completions
     PARTS.cnt = 0;
@@ -54,23 +68,26 @@ char **completor(const char *input, int start, int end) {
             break;
         }
     }
-    if (!found) return NULL;
+    if (!found) {
+        return rl_completion_matches(input, rl_filename_completion_function);
+    }
 
     // build command
     memset(COMMAND_BUFFER, 0, COMMAND_BUFFER_MAX);
     stringView curCompleted = PARTS.items[PARTS.cnt - 1];
-    int len = uc.path.cnt + rlsv.cnt + 2;
     stringView rest =
-        svLit(rlsv.items + 1 + prog.cnt, rlsv.cnt - (curCompleted.cnt + 1));
-    snprintf(COMMAND_BUFFER, len, "%s %.*s %.*s %.*s", uc.path.items,
-             (int)prog.cnt, prog.items, (int)curCompleted.cnt,
-             curCompleted.items, (int)rest.cnt, rest.items);
+        svTrim(svSlice(rlsv, 1 + prog.cnt, prog.cnt + curCompleted.cnt + 1));
+    if (PARTS.cnt == 2) rest = prog;
 
-    // add COMP_LINE and COMP_POINT to env
-    setenv("COMP_LINE", rl_line_buffer, 1);
-    static char pointBuf[11] = {0};
-    snprintf(pointBuf, sizeof(pointBuf), "%d", len_);
-    setenv("COMP_POINT", pointBuf, 1);
+    int len = snprintf(
+        NULL, 0, "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
+        rl_line_buffer, len_, uc.path.items, (int)prog.cnt, prog.items,
+        (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt, rest.items);
+    snprintf(COMMAND_BUFFER, len + 1,
+             "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s", rl_line_buffer,
+             len_, uc.path.items, (int)prog.cnt, prog.items,
+             (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt,
+             rest.items);
 
     // run command
     FILE *p = popen(COMMAND_BUFFER, "r");
@@ -78,18 +95,13 @@ char **completor(const char *input, int start, int end) {
     while (fgets(buf, sizeof(buf), p)) {
         // add completions to list
         string line = stringCopy(svTrim(svFromCstrN(buf, 1024)));
-        da_append(&USER_COMP_LIST, (char *)line.items);
+        da_append(&USER_COMP_LIST, line);
     }
     pclose(p);
 
-    // remove COMP_LINE and COMP_POINT from env
-    unsetenv("COMP_LINE");
-    unsetenv("COMP_POINT");
-
     if (USER_COMP_LIST.cnt == 0) return NULL;
 
-    da_append(&USER_COMP_LIST, NULL);
-    return USER_COMP_LIST.items;
+    return rl_completion_matches(input, user_generator);
 }
 
 static void addExecutable(stringView exe) {
@@ -138,8 +150,8 @@ void tearDownCompletions() {
     da_free(USER_COMPLETIONS);
 
     for (size_t i = 0; i < USER_COMP_LIST.cnt; i++) {
-        char *comp = USER_COMP_LIST.items[i];
-        if (comp != NULL) free(comp);
+        string comp = USER_COMP_LIST.items[i];
+        free_string(comp);
     }
     da_free(USER_COMP_LIST);
     da_free(PARTS);

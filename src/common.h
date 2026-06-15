@@ -166,6 +166,10 @@ static inline stringView svFromCstrN(const char *s, int n) {
     return (stringView){s, strnlen(s, n)};
 }
 
+static inline stringView svSlice(const stringView s, size_t start, size_t end) {
+    return svLit(s.items + start, s.cnt - end);
+}
+
 // need to free
 typedef struct {
     char *items;

@@ -240,8 +240,8 @@ static inline void tearDownShell(int argc, char *argv[]) {
 static inline char *readInput(char *input) {
     // clear custom completions
     for (size_t i = 0; i < USER_COMP_LIST.cnt; i++) {
-        char *comp = USER_COMP_LIST.items[i];
-        if (comp != NULL) free(comp);
+        string comp = USER_COMP_LIST.items[i];
+        free_string(comp);
     }
     USER_COMP_LIST.cnt = 0;
 

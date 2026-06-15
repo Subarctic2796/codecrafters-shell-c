@@ -159,6 +159,15 @@ static int historyBuiltin(const stringViews cmd) {
     return 0;
 }
 
+static inline bool isValidIdent(const stringView ident) {
+    if (isdigit(ident.items[0])) return false;
+    for (size_t i = 0; i < ident.cnt; i++) {
+        char c = ident.items[i];
+        if (!(isalnum(c) || c == '_')) return false;
+    }
+    return true;
+}
+
 extern StrStrMap ENV;
 static int declareBuiltin(const stringViews cmd) {
     switch (cmd.cnt - 1) {

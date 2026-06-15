@@ -30,6 +30,7 @@ static inline Token makeToken(const Lexer *l, TokenType type) {
         return (Token){TOKEN_IDENT,
                        .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
     case TOKEN_AMPERSAND:
+    case TOKEN_PIPE:
     case TOKEN_DOUBLE_REDIRECT:
     case TOKEN_SINGLE_REDIRECT:
     case TOKEN_SPACE:
@@ -106,6 +107,8 @@ Token scanToken(Lexer *l) {
     switch (c) {
     case '\'': return makeQuote(l);
     case '"':  return makeDblQuote(l);
+    case '|':  return makeToken(l, TOKEN_PIPE);
+    case '&':  return makeToken(l, TOKEN_AMPERSAND);
     case '\\':
         // add the next character
         advance(l);
@@ -113,7 +116,6 @@ Token scanToken(Lexer *l) {
     case '>':
         return matchMakeToken(l, '>', TOKEN_DOUBLE_REDIRECT,
                               TOKEN_SINGLE_REDIRECT);
-    case '&': return makeToken(l, TOKEN_AMPERSAND);
     case '$': {
         if (peek(l) == '{') {
             advance(l);
@@ -135,9 +137,9 @@ Token scanToken(Lexer *l) {
             char pk = peek(l);
             if (isspace(pk)) break;
             switch (pk) {
-            case '\'':
-            case '"':
             case '$':
+            case '"':
+            case '\'':
             case '\\': stop = true; break;
             }
             if (stop) break;

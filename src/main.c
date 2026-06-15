@@ -11,6 +11,7 @@
 #include "completion.h"
 #include "maps.h"
 #include "parser.h"
+#include "pipelines.h"
 #include "redirects.h"
 #include "shellbuiltins.h"
 
@@ -35,6 +36,9 @@ char *COMMAND[1025] = {0};
 stringView COMMAND_ARR_BUFFER[1025] = {0};
 stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
 
+Pipes PIPES = {0};
+PipeLine PIPE_LINE = {0};
+
 // redirects
 Redirects REDIRECTS = {false, false, -1, -1, {0}, {0}};
 
@@ -48,23 +52,52 @@ bool STOP = false;
 char FPATH_BUF[PATH_MAX] = {0};
 
 #ifdef DEBUG
-static inline void printCOMMAND() {
+static inline void debugTokens(Parser *p, const stringView s, bool show) {
+    if (!show) return;
+    Lexer *lex = getLexer(p);
+    initLexer(lex, s);
+    for (Token t = scanToken(lex); t.type != TOKEN_EOF; t = scanToken(lex)) {
+        printToken(t);
+        putchar('\n');
+    }
+}
+
+static inline void printCOMMAND(bool show) {
+    if (!show) return;
     for (size_t i = 0; i < COMMAND_BUFFER_SV.cnt; i++) {
-        char c = COMMAND_BUFFER_SV.items[i];
-        putchar(c == '\0' ? '#' : c);
+        char ci = COMMAND_BUFFER_SV.items[i];
+        char c = ci;
+        switch (ci) {
+        case '\0': c = '#'; break;
+        case '\1': c = '|'; break;
+        }
+        putchar(c);
     }
     putchar('\n');
 }
 
-static inline void printCOMMAND_ARR() {
-    for (size_t i = 0; i < COMMAND_ARR.cnt - 1 && i < 1025; i++) {
-        stringView s = COMMAND_ARR.items[i];
+static inline void printCmdArr(const stringViews cmdArr, bool show) {
+    if (!show) return;
+    for (size_t i = 0; i < cmdArr.cnt - 1 && i < 1025; i++) {
+        stringView s = cmdArr.items[i];
         printf("%04zu [%03zu %s]\n", i, s.cnt, s.items);
+    }
+}
+
+static inline void printPipeLine(bool show) {
+    if (!show) return;
+    for (size_t i = 0; i < PIPE_LINE.cnt; i++) {
+        printf("==== pl: %04zu ====\n", i);
+        PipeInfo info = PIPE_LINE.items[i];
+        for (size_t j = info.offset; j < info.cnt && i < 1025; j++) {
+            stringView s = COMMAND_ARR.items[j];
+            printf("%04zu [%03zu %s]\n", j, s.cnt, s.items);
+        }
     }
 }
 #endif /* ifdef DEBUG */
 
-static void reapJobs() {
+static inline void reapJobs() {
     for (size_t i = 0; i < JOBS.cnt; i++) {
         Job *job = &JOBS.items[i];
 
@@ -103,6 +136,21 @@ static void reapJobs() {
     }
 }
 
+static inline void createJob(const pid_t pid) {
+    stringBuilder sb = {0};
+    for (size_t i = 0; i < COMMAND_ARR.cnt - 1; i++) {
+        stringView part = COMMAND_ARR.items[i];
+        sbAppendf(&sb, "%.*s", (int)part.cnt, part.items);
+        if (i != COMMAND_ARR.cnt - 1) da_append(&sb, ' ');
+    }
+    stringView tmp = svTrim(svLit(sb.items, sb.cnt));
+    sb.cnt = tmp.cnt;
+    da_append(&sb, '\0');
+
+    Job job = {JS_RUNNING, JOBS.cnt + 1, pid, svLit(sb.items, sb.cnt - 1)};
+    da_append(&JOBS, job);
+}
+
 static void execCmd() {
     stringViews cmd = COMMAND_ARR;
     stringView fpath = svLit(FPATH_BUF, 0);
@@ -118,22 +166,13 @@ static void execCmd() {
         break;
     case -1: {
         setupRedirects(&REDIRECTS);
-        pid_t pid = fork();
-        if (COMMAND_IN_BKG) {
-            stringBuilder sb = {0};
-            for (size_t i = 0; i < COMMAND_ARR.cnt - 1; i++) {
-                stringView part = COMMAND_ARR.items[i];
-                sbAppendf(&sb, "%.*s", (int)part.cnt, part.items);
-                if (i != COMMAND_ARR.cnt - 1) da_append(&sb, ' ');
-            }
-            stringView tmp = svTrim(svLit(sb.items, sb.cnt));
-            sb.cnt = tmp.cnt;
-            da_append(&sb, '\0');
-
-            Job job = {JS_RUNNING, JOBS.cnt + 1, pid,
-                       svLit(sb.items, sb.cnt - 1)};
-            da_append(&JOBS, job);
+        if (PIPE_LINE.cnt != 0) {
+            execPipeLine(PIPE_LINE, &PIPES);
+            break;
         }
+
+        pid_t pid = fork();
+        if (COMMAND_IN_BKG) createJob(pid);
 
         switch (pid) {
         case -1: perror("fork"); exit(EXIT_FAILURE);
@@ -151,31 +190,27 @@ static void execCmd() {
     } break;
     default: {
         setupRedirects(&REDIRECTS);
-        const stringViews cmd_ = {cmd.items + 1, cmd.cnt - 1, cmd.cap};
         BuiltinFn fn = BUILTINS[type].fn;
-        fn(cmd_);
+        fn((stringViews){cmd.items + 1, cmd.cnt - 1, cmd.cap});
     } break;
     }
     tearDownRedirects(&REDIRECTS);
+    tearDownPipeLine(&PIPE_LINE, &PIPES);
 }
 
 static inline bool expandCmd(Parser *p, const stringView s) {
 #ifdef DEBUG
-    Lexer *lex = getLexer(p);
-    initLexer(lex, s);
-    for (Token t = scanToken(lex); t.type != TOKEN_EOF; t = scanToken(lex)) {
-        printToken(t);
-        putchar('\n');
-    }
+    debugTokens(p, s, !true);
 #endif // DEBUG
 
     // parse command line
     bool result = parse(p, s);
 
 #ifdef DEBUG
-    printCOMMAND();
-    printCOMMAND_ARR();
+    printCOMMAND(true);
+    printCmdArr(COMMAND_ARR, true);
     printRedirects(REDIRECTS);
+    printPipeLine(true);
 #endif // DEBUG
 
     return result;
@@ -233,6 +268,8 @@ static inline void tearDownShell(int argc, char *argv[]) {
         free_string(JOBS.items[i].name);
     }
     da_free(JOBS);
+
+    freePipeLine(&PIPE_LINE, &PIPES);
 
     write_history(HISTFILE.items);
 }

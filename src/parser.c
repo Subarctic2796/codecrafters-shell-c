@@ -4,6 +4,7 @@
 #include "lexer.h"
 #include "maps.h"
 #include "parser.h"
+#include "pipelines.h"
 #include "redirects.h"
 
 extern stringView HOME;
@@ -93,6 +94,12 @@ static bool match(Parser *p, TokenType t) {
     return true;
 }
 
+static bool matchEither(Parser *p, TokenType t1, TokenType t2) {
+    if (!checkAny(p, 2, t1, t2)) return false;
+    advance(p);
+    return true;
+}
+
 // returns len added
 static inline int emitString(Parser *p, const stringView s) {
     snprintf(COMMAND_BUFFER + p->offset, s.cnt + 1, "%s", s.items);
@@ -130,8 +137,9 @@ static inline void addCommand(const Parser *p, const stringView cmd) {
 
 // do double or single quote
 // returns true if need to ignore quoting
-static inline bool parseQuoting(Parser *p, TokenType type) {
+static inline bool parseQuoting(Parser *p) {
     Token quoted = p->prv;
+    TokenType type = quoted.type;
     if (quoted.cnt == 0) return true;
 
     const char *start = COMMAND_BUFFER + p->offset;
@@ -150,15 +158,16 @@ static inline bool parseQuoting(Parser *p, TokenType type) {
     return false;
 }
 
-static inline void parseRedirect(Parser *p, TokenType t) {
+static inline void parseRedirect(Parser *p) {
     Token redirect = p->prv;
+    bool isDbl = redirect.type == TOKEN_DOUBLE_REDIRECT;
     bool isStdout = false;
-    if (t == TOKEN_SINGLE_REDIRECT) {
-        isStdout = stringsEqual(redirect.lexeme, svConst(">")) ||
-                   stringsEqual(redirect.lexeme, svConst("1>"));
-    } else {
+    if (isDbl) {
         isStdout = stringsEqual(redirect.lexeme, svConst(">>")) ||
                    stringsEqual(redirect.lexeme, svConst("1>>"));
+    } else {
+        isStdout = stringsEqual(redirect.lexeme, svConst(">")) ||
+                   stringsEqual(redirect.lexeme, svConst("1>"));
     }
 
     if (check(p, TOKEN_EOF)) {
@@ -171,13 +180,13 @@ static inline void parseRedirect(Parser *p, TokenType t) {
 
     size_t len = unescapeString(file.lexeme, NULL);
     if (isStdout) {
-        if (t == TOKEN_DOUBLE_REDIRECT) REDIRECTS.stdoutAppend = true;
+        REDIRECTS.stdoutAppend = isDbl;
         da_reserve(&REDIRECTS.stdoutFile, len + 1);
         unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
         REDIRECTS.stdoutFile.cnt = len;
         da_append(&REDIRECTS.stdoutFile, '\0');
     } else {
-        if (t == TOKEN_DOUBLE_REDIRECT) REDIRECTS.stderrAppend = true;
+        REDIRECTS.stderrAppend = isDbl;
         da_reserve(&REDIRECTS.stderrFile, len + 1);
         unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
         REDIRECTS.stderrFile.cnt = len;
@@ -249,6 +258,8 @@ bool parse(Parser *p, const stringView src) {
     memset(COMMAND, 0, sizeof(COMMAND));
     memset(COMMAND_BUFFER, 0, sizeof(COMMAND_BUFFER));
     resetRedirects(&REDIRECTS);
+    resetPipeLine(&PIPE_LINE);
+    resetPipes(&PIPES);
     resetParser(p, src);
 
     advance(p);
@@ -263,20 +274,23 @@ bool parse(Parser *p, const stringView src) {
             ignoredQuote = false;
         } else if (match(p, TOKEN_IDENT)) {
             parseIdent(p, &ignoredQuote);
-        } else if (match(p, TOKEN_DOUBLE_QUOTE)) {
-            ignoredQuote = parseQuoting(p, TOKEN_DOUBLE_QUOTE);
-        } else if (match(p, TOKEN_SINGLE_QUOTE)) {
-            ignoredQuote = parseQuoting(p, TOKEN_SINGLE_QUOTE);
-        } else if (match(p, TOKEN_DOUBLE_REDIRECT)) {
-            parseRedirect(p, TOKEN_DOUBLE_REDIRECT);
-        } else if (match(p, TOKEN_SINGLE_REDIRECT)) {
-            parseRedirect(p, TOKEN_SINGLE_REDIRECT);
+        } else if (matchEither(p, TOKEN_DOUBLE_QUOTE, TOKEN_SINGLE_QUOTE)) {
+            ignoredQuote = parseQuoting(p);
+        } else if (matchEither(p, TOKEN_DOUBLE_REDIRECT,
+                               TOKEN_SINGLE_REDIRECT)) {
+            parseRedirect(p);
         } else if (match(p, TOKEN_AMPERSAND)) {
             COMMAND_IN_BKG = true;
-        } else if (match(p, TOKEN_VAR)) {
+        } else if (matchEither(p, TOKEN_VAR, TOKEN_VAR_X)) {
             parseVar(p);
-        } else if (match(p, TOKEN_VAR_X)) {
-            parseVar(p);
+        } else if (match(p, TOKEN_PIPE)) {
+            COMMAND_BUFFER[p->offset++] = '\0';
+            COMMAND_BUFFER_SV.cnt++;
+            COMMAND_BUFFER[p->offset++] = '\1';
+            COMMAND_BUFFER_SV.cnt++;
+
+            // if next is space advance
+            match(p, TOKEN_SPACE);
         } else {
             TODO(TokenTypeString(p->cur.type));
         }
@@ -285,23 +299,31 @@ bool parse(Parser *p, const stringView src) {
 
     COMMAND_ARR.cnt = 0;
     int shortenBy = 0;
+    da_append(&PIPE_LINE, (PipeInfo){0});
     for (size_t i = 0; i < COMMAND_BUFFER_SV.cnt;) {
+        if (COMMAND_BUFFER[i] == '\1') {
+            i++;
+            PipeInfo pi = {COMMAND_ARR.cnt, 0};
+            addCommand(p, (stringView){0});
+            da_append(&PIPE_LINE, pi);
+            continue;
+        }
+
         int len = strnlen(COMMAND_BUFFER + i, 1024);
         if (len == 0) {
             shortenBy++;
         } else {
             addCommand(p, svLit(COMMAND_BUFFER + i, len));
+
+            PipeInfo *pi = &PIPE_LINE.items[PIPE_LINE.cnt - 1];
+            pi->cnt++;
         }
         i += len + 1;
     }
     addCommand(p, (stringView){0});
     COMMAND_BUFFER_SV.cnt -= shortenBy;
 
-    // int n = 0;
-    // for (size_t i = 0; i >= COMMAND_ARR.cnt; i--) {
-    //     stringView s = COMMAND_ARR.items[0];
-    //
-    // }
+    if (PIPE_LINE.cnt == 1) resetPipeLine(&PIPE_LINE);
 
     return !p->hadError;
 }

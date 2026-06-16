@@ -196,6 +196,11 @@ static inline bool stringsEqual(string a, string b) {
     return memcmp(a.items, b.items, a.cnt) == 0;
 }
 
+static inline bool stringStartsWith(const string s, const string prefix) {
+    if (prefix.cnt > s.cnt) return false;
+    return memcmp(s.items, prefix.items, prefix.cnt) == 0;
+}
+
 // returns a copy of the string
 static inline string stringCopy(const string s) {
     char *buf = (char *)malloc(s.cnt + 1);

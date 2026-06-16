@@ -52,14 +52,6 @@ static int completeBuiltin(const stringViews cmd) {
     stringView flag = cmd.items[0];
     if (stringsEqual(flag, svConst("-p"))) {
         stringView name = cmd.items[1];
-        // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-        //     UserCompletion uc = USER_COMPLETIONS.items[i];
-        //     if (stringsEqual(name, uc.name)) {
-        //         printf("complete -C '%.*s' %.*s\n", (int)uc.path.cnt,
-        //                uc.path.items, (int)name.cnt, name.items);
-        //         return 0;
-        //     }
-        // }
         string path = {0};
         if (StrStrMapGet(&USER_COMPLETIONS, name, &path)) {
             printf("complete -C '%.*s' %.*s\n", (int)path.cnt, path.items,
@@ -71,33 +63,15 @@ static int completeBuiltin(const stringViews cmd) {
                name.items);
         return 0;
     } else if (stringsEqual(flag, svConst("-C"))) {
-        // UserCompletion uc = {stringCopy(cmd.items[1]),
-        //                      stringCopy(cmd.items[2])};
-        // da_append(&USER_COMPLETIONS, uc);
-
-        string name = cmd.items[1];
+        stringView path = cmd.items[1];
+        string name = cmd.items[2];
         if (!StrStrMapContains(&USER_COMPLETIONS, name)) {
-            name = stringCopy(cmd.items[1]);
+            name = stringCopy(name);
         }
-        StrStrMapSet(&USER_COMPLETIONS, name, stringCopy(cmd.items[2]));
+        StrStrMapSet(&USER_COMPLETIONS, name, stringCopy(path));
         return 0;
     } else if (stringsEqual(flag, svConst("-r"))) {
-        stringView name = cmd.items[1];
-        // int idx = -1;
-        // UserCompletion uc = {0};
-        // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-        //     uc = USER_COMPLETIONS.items[i];
-        //     if (stringsEqual(name, uc.name)) {
-        //         idx = (int)i;
-        //         break;
-        //     }
-        // }
-        // if (idx == -1) return 0;
-        //
-        // free_string(uc.name);
-        // free_string(uc.path);
-        // da_remove_unordered(&USER_COMPLETIONS, idx);
-        StrStrMapDelete(&USER_COMPLETIONS, name);
+        StrStrMapDelete(&USER_COMPLETIONS, cmd.items[1]);
     }
     return 0;
 }
@@ -234,11 +208,15 @@ static int typeBuiltin(const stringViews cmd) {
 #define BUILTIN(name, fn) {svConst(name), fn}
 
 const Builtin BUILTINS[] = {
-    BUILTIN("echo", echoBuiltin),       BUILTIN("exit", exitBuiltin),
-    BUILTIN("type", typeBuiltin),       BUILTIN("pwd", pwdBuiltin),
-    BUILTIN("cd", cdBuiltin),           BUILTIN("complete", completeBuiltin),
-    BUILTIN("jobs", jobsBuiltin),       BUILTIN("history", historyBuiltin),
+    BUILTIN("cd", cdBuiltin),
+    BUILTIN("pwd", pwdBuiltin),
+    BUILTIN("echo", echoBuiltin),
+    BUILTIN("exit", exitBuiltin),
+    BUILTIN("jobs", jobsBuiltin),
+    BUILTIN("type", typeBuiltin),
     BUILTIN("declare", declareBuiltin),
+    BUILTIN("history", historyBuiltin),
+    BUILTIN("complete", completeBuiltin),
 };
 
 const size_t BUILTINS_CNT = ARRAY_LEN(BUILTINS);
@@ -247,9 +225,21 @@ const size_t BUILTINS_CNT = ARRAY_LEN(BUILTINS);
 // if arg is in the PATH return -1, and sets fpath to the path
 // if arg is not found return -2
 int typeXBuiltin(const stringView arg, stringView *fpath) {
-    for (size_t i = 0; i < ARRAY_LEN(BUILTINS); i++) {
-        if (stringsEqual(arg, BUILTINS[i].name)) return i;
+    if (stringStartsWith(arg, svConst("./"))) {
+        int len = snprintf((char *)fpath->items, PATH_MAX, "%.*s", (int)arg.cnt,
+                           arg.items);
+        if (access(fpath->items, X_OK) == 0) {
+            fpath->cnt = len;
+            return -1;
+        }
     }
+
+    if (arg.cnt >= 2 && arg.cnt <= 8) {
+        for (size_t i = 0; i < ARRAY_LEN(BUILTINS); i++) {
+            if (stringsEqual(arg, BUILTINS[i].name)) return i;
+        }
+    }
+
     for (size_t i = 0; i < PATH_ARR.cnt; i++) {
         stringView dir = PATH_ARR.items[i];
         int len = snprintf((char *)fpath->items, PATH_MAX, "%.*s/%.*s",

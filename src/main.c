@@ -159,9 +159,6 @@ static void execCmd() {
 
     switch (type) {
     case -2:
-        // TODO: `$ ./script`
-        // does not work as typeXBuiltin does not look for exe's in
-        // the current dir so it will return -2 which is technically wrong
         printf("%.*s: command not found\n", (int)cmd.items[0].cnt,
                cmd.items[0].items);
         break;

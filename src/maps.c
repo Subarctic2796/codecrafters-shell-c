@@ -110,7 +110,7 @@ bool StrStrMapSet(StrStrMap *map, string key, string value) {
 bool StrStrMapDelete(StrStrMap *map, string key) {
     if (map->cnt == 0) return false;
 
-    StrStrEntry *entry = findStrStrEntry(map->items, map->cnt, key);
+    StrStrEntry *entry = findStrStrEntry(map->items, map->cap, key);
     if (stringEmpty(entry->key)) return false;
 
     freeStrStrEntry(entry);

@@ -50,7 +50,13 @@ static stringViews PARTS = {0};
 char **completor(const char *input, int start, int end) {
     UNUSED(end);
     rl_attempted_completion_over = 1;
-    if (start == 0) return rl_completion_matches(input, generator);
+    if (start == 0) {
+        if (strncmp(input, "./", 2) == 0) {
+            return rl_completion_matches(input,
+                                         rl_filename_completion_function);
+        }
+        return rl_completion_matches(input, generator);
+    }
 
     // use custom completions
     PARTS.cnt = 0;
@@ -60,19 +66,6 @@ char **completor(const char *input, int start, int end) {
     stringView prog = PARTS.items[0];
 
     // see if exists
-    // bool found = false;
-    // UserCompletion uc = {0};
-    // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-    //     uc = USER_COMPLETIONS.items[i];
-    //     if (stringsEqual(prog, uc.name)) {
-    //         found = true;
-    //         break;
-    //     }
-    // }
-    // if (!found) {
-    //     return rl_completion_matches(input, rl_filename_completion_function);
-    // }
-
     string path = {0};
     if (!StrStrMapGet(&USER_COMPLETIONS, prog, &path)) {
         return rl_completion_matches(input, rl_filename_completion_function);
@@ -84,17 +77,6 @@ char **completor(const char *input, int start, int end) {
     stringView rest =
         svTrim(svSlice(rlsv, 1 + prog.cnt, prog.cnt + curCompleted.cnt + 1));
     if (PARTS.cnt == 2) rest = prog;
-
-    // int len = snprintf(
-    //     NULL, 0, "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
-    //     rl_line_buffer, len_, uc.path.items, (int)prog.cnt, prog.items,
-    //     (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt,
-    //     rest.items);
-    // snprintf(COMMAND_BUFFER, len + 1,
-    //          "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
-    //          rl_line_buffer, len_, uc.path.items, (int)prog.cnt, prog.items,
-    //          (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt,
-    //          rest.items);
 
     int len = snprintf(
         NULL, 0, "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
@@ -159,12 +141,6 @@ void setupCompletions(const size_t builtinsLen) {
 
 void tearDownCompletions() {
     // user completions
-    // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-    //     UserCompletion uc = USER_COMPLETIONS.items[i];
-    //     free_string(uc.name);
-    //     free_string(uc.path);
-    // }
-    // da_free(USER_COMPLETIONS);
     freeStrStrMap(&USER_COMPLETIONS);
 
     for (size_t i = 0; i < USER_COMP_LIST.cnt; i++) {

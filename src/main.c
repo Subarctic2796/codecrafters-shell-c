@@ -89,7 +89,9 @@ static inline void printPipeLine(bool show) {
     for (size_t i = 0; i < PIPE_LINE.cnt; i++) {
         printf("==== pl: %04zu ====\n", i);
         PipeInfo info = PIPE_LINE.items[i];
-        for (size_t j = info.offset; j < info.cnt && i < 1025; j++) {
+        printf("offset: %zu  len: %zu\n", info.offset, info.cnt);
+        for (size_t j = info.offset; j < info.offset + info.cnt && i < 1025;
+             j++) {
             stringView s = COMMAND_ARR.items[j];
             printf("%04zu [%03zu %s]\n", j, s.cnt, s.items);
         }

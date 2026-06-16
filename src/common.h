@@ -308,6 +308,6 @@ static inline uint32_t hashBits(uint64_t hash) {
 }
 
 #define COMMAND_BUFFER_MAX 1024 * 1024
-#define DEBUG
+// #define DEBUG
 
 #endif // INCLUDE_MYLIB_MYLIB_H_

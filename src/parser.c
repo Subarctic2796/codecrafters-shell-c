@@ -303,8 +303,8 @@ bool parse(Parser *p, const stringView src) {
     for (size_t i = 0; i < COMMAND_BUFFER_SV.cnt;) {
         if (COMMAND_BUFFER[i] == '\1') {
             i++;
-            PipeInfo pi = {COMMAND_ARR.cnt, 0};
             addCommand(p, (stringView){0});
+            PipeInfo pi = {COMMAND_ARR.cnt, 0};
             da_append(&PIPE_LINE, pi);
             continue;
         }

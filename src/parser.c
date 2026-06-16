@@ -259,7 +259,6 @@ bool parse(Parser *p, const stringView src) {
     memset(COMMAND_BUFFER, 0, sizeof(COMMAND_BUFFER));
     resetRedirects(&REDIRECTS);
     resetPipeLine(&PIPE_LINE);
-    resetPipes(&PIPES);
     resetParser(p, src);
 
     advance(p);

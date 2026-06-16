@@ -30,19 +30,8 @@ extern PipeLine PIPE_LINE;
 extern Pipes PIPES;
 
 static inline void resetPipeLine(PipeLine *pipeLine) { pipeLine->cnt = 0; }
-
-static inline void resetPipes(Pipes *pipes) {
-    for (size_t i = 0; i < pipes->cnt; i++) {
-        pair fd = pipes->items[i];
-        close(fd.pipeRead);
-        close(fd.pipeWrite);
-    }
-    pipes->cnt = 0;
-}
-
-void setupPipeLine(const PipeLine pipeLine, Pipes *pipes);
-void tearDownPipeLine(PipeLine *pipeLine, Pipes *pipes);
-void freePipeLine(PipeLine *pipeLine, Pipes *pipes);
-void execPipeLine(const PipeLine pipeLine, Pipes *pipes);
+void tearDownPipeLine(PipeLine *pipeLine);
+void freePipeLine(PipeLine *pipeLine);
+void execPipeLine(const PipeLine pipeLine);
 
 #endif // INCLUDE_SRC_PIPELINES_H_

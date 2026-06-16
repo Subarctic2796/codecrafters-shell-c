@@ -16,12 +16,12 @@ extern stringViews PATH_ARR;
 static int typeBuiltin(const stringViews cmd);
 
 static int echoBuiltin(const stringViews cmd) {
-    for (size_t i = 0; i < cmd.cnt - 1; i++) {
+    for (size_t i = 0; i < cmd.cnt; i++) {
         stringView s = cmd.items[i];
         printf("%.*s", (int)s.cnt, s.items);
         if (i != cmd.cnt - 1) putchar(' ');
     }
-    puts("");
+    putchar('\n');
     return 0;
 }
 
@@ -146,7 +146,7 @@ static int historyBuiltin(const stringViews cmd) {
     }
 
     int start = 0;
-    if (cmd.cnt - 1 != 0) {
+    if (cmd.cnt != 0) {
         int tmp = atoi(cmd.items[0].items);
         start = state->length - tmp;
     }
@@ -170,7 +170,7 @@ static inline bool isValidIdent(const stringView ident) {
 
 extern StrStrMap ENV;
 static int declareBuiltin(const stringViews cmd) {
-    switch (cmd.cnt - 1) {
+    switch (cmd.cnt) {
     case 1: {
         stringViews split = svSplitChar(cmd.items[0], '=');
 

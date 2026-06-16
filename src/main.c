@@ -36,7 +36,6 @@ char *COMMAND[1025] = {0};
 stringView COMMAND_ARR_BUFFER[1025] = {0};
 stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
 
-Pipes PIPES = {0};
 PipeLine PIPE_LINE = {0};
 
 // redirects
@@ -169,7 +168,7 @@ static void execCmd() {
     case -1: {
         setupRedirects(&REDIRECTS);
         if (PIPE_LINE.cnt != 0) {
-            execPipeLine(PIPE_LINE, &PIPES);
+            execPipeLine(PIPE_LINE);
             break;
         }
 
@@ -192,12 +191,17 @@ static void execCmd() {
     } break;
     default: {
         setupRedirects(&REDIRECTS);
+        if (PIPE_LINE.cnt != 0) {
+            execPipeLine(PIPE_LINE);
+            break;
+        }
+
         BuiltinFn fn = BUILTINS[type].fn;
-        fn((stringViews){cmd.items + 1, cmd.cnt - 1, cmd.cap});
+        fn((stringViews){cmd.items + 1, cmd.cnt - 2, cmd.cap});
     } break;
     }
     tearDownRedirects(&REDIRECTS);
-    tearDownPipeLine(&PIPE_LINE, &PIPES);
+    tearDownPipeLine(&PIPE_LINE);
 }
 
 static inline bool expandCmd(Parser *p, const stringView s) {
@@ -271,7 +275,7 @@ static inline void tearDownShell(int argc, char *argv[]) {
     }
     da_free(JOBS);
 
-    freePipeLine(&PIPE_LINE, &PIPES);
+    freePipeLine(&PIPE_LINE);
 
     write_history(HISTFILE.items);
 }

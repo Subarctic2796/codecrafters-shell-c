@@ -39,7 +39,7 @@ stringViews COMMAND_ARR = {COMMAND_ARR_BUFFER, 0, 1025};
 PipeLine PIPE_LINE = {0};
 
 // redirects
-Redirects REDIRECTS = {false, false, -1, -1, {0}, {0}};
+Redirects REDIRECTS = {{false, -1, {0}}, {false, -1, {0}}};
 
 // jobs
 bool COMMAND_IN_BKG = false;
@@ -204,7 +204,12 @@ static void execCmd() {
     tearDownPipeLine(&PIPE_LINE);
 }
 
-static inline bool expandCmd(Parser *p, const stringView s) {
+static inline stringView expandCmd(Parser *p, char *input) {
+    int len = strnlen(input, 1024);
+    if (len == 0) return (stringView){0};
+    stringView s = svTrim(svLit(input, len));
+    ((char *)s.items + s.cnt)[0] = '\0';
+
 #ifdef DEBUG
     debugTokens(p, s, !true);
 #endif // DEBUG
@@ -219,15 +224,8 @@ static inline bool expandCmd(Parser *p, const stringView s) {
     printPipeLine(true);
 #endif // DEBUG
 
-    return result;
-}
-
-static inline stringView makeCmdSv(char *input) {
-    int len = strnlen(input, 1024);
-    if (len == 0) return (stringView){0};
-    stringView ret = svTrim(svLit(input, len));
-    ((char *)ret.items + ret.cnt)[0] = '\0';
-    return ret;
+    if (result) return s;
+    return (stringView){0};
 }
 
 static void setupEnvVars() {
@@ -283,10 +281,10 @@ static inline void tearDownShell(int argc, char *argv[]) {
 static inline char *readInput(char *input) {
     // clear custom completions
     for (size_t i = 0; i < USER_COMP_LIST.cnt; i++) {
-        string comp = USER_COMP_LIST.items[i];
-        free_string(comp);
+        free_string(USER_COMP_LIST.items[i]);
     }
     USER_COMP_LIST.cnt = 0;
+    reapJobs();
 
     // read input
     if (input != NULL) {
@@ -294,7 +292,6 @@ static inline char *readInput(char *input) {
         input = NULL;
     }
 
-    reapJobs();
     input = readline("$ ");
     if (input == NULL) return NULL;
     return input;
@@ -310,9 +307,8 @@ int main(int argc, char *argv[]) {
         input = readInput(input);
         if (input == NULL) break;
 
-        stringView CMD_SV = makeCmdSv(input);
+        stringView CMD_SV = expandCmd(PARSER, input);
         if (CMD_SV.cnt == 0) continue;
-        if (!expandCmd(PARSER, CMD_SV)) continue;
 
         add_history(CMD_SV.items);
         execCmd();

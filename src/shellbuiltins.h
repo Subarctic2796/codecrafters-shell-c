@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include "common.h"
+#include "maps.h"
 
 typedef enum {
     JS_NONE,
@@ -39,21 +40,11 @@ typedef struct {
     BuiltinFn fn;
 } Builtin;
 
-typedef struct {
-    string path; // path to the completion
-    string name; // name of the command
-} UserCompletion;
-
-typedef struct {
-    UserCompletion *items;
-    size_t cnt, cap;
-} UserCompletions;
-
 int typeXBuiltin(const stringView arg, stringView *fpath);
 
 extern const Builtin BUILTINS[];
 extern const size_t BUILTINS_CNT;
-extern UserCompletions USER_COMPLETIONS;
+extern StrStrMap USER_COMPLETIONS;
 extern Jobs JOBS;
 
 #endif // INCLUDE_SRC_BUILTINS_H_

@@ -158,6 +158,17 @@ static inline bool parseQuoting(Parser *p) {
     return false;
 }
 
+static inline void initRedirect(const Parser *p, Redirect *r, bool isAppend,
+                                const stringView file, size_t len) {
+    UNUSED(p);
+
+    r->append = isAppend;
+    da_reserve(&r->file, len + 1);
+    unescapeString(file, r->file.items);
+    r->file.cnt = len;
+    da_append(&r->file, '\0');
+}
+
 static inline void parseRedirect(Parser *p) {
     Token redirect = p->prv;
     bool isDbl = redirect.type == TOKEN_DOUBLE_REDIRECT;
@@ -180,17 +191,9 @@ static inline void parseRedirect(Parser *p) {
 
     size_t len = unescapeString(file.lexeme, NULL);
     if (isStdout) {
-        REDIRECTS.stdoutAppend = isDbl;
-        da_reserve(&REDIRECTS.stdoutFile, len + 1);
-        unescapeString(file.lexeme, REDIRECTS.stdoutFile.items);
-        REDIRECTS.stdoutFile.cnt = len;
-        da_append(&REDIRECTS.stdoutFile, '\0');
+        initRedirect(p, &REDIRECTS.out, isDbl, file.lexeme, len);
     } else {
-        REDIRECTS.stderrAppend = isDbl;
-        da_reserve(&REDIRECTS.stderrFile, len + 1);
-        unescapeString(file.lexeme, REDIRECTS.stderrFile.items);
-        REDIRECTS.stderrFile.cnt = len;
-        da_append(&REDIRECTS.stderrFile, '\0');
+        initRedirect(p, &REDIRECTS.err, isDbl, file.lexeme, len);
     }
 }
 
@@ -314,8 +317,7 @@ bool parse(Parser *p, const stringView src) {
         } else {
             addCommand(p, svLit(COMMAND_BUFFER + i, len));
 
-            PipeInfo *pi = &PIPE_LINE.items[PIPE_LINE.cnt - 1];
-            pi->cnt++;
+            PIPE_LINE.items[PIPE_LINE.cnt - 1].cnt++;
         }
         i += len + 1;
     }

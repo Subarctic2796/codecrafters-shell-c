@@ -4,18 +4,25 @@
 #include "common.h"
 
 typedef struct {
-    bool stdoutAppend, stderrAppend;
-    int stdoutFD, stderrFD;
-    stringBuilder stdoutFile, stderrFile;
+    bool append;
+    int fd;
+    stringBuilder file;
+} Redirect;
+
+static inline void resetRedirect(Redirect *r) {
+    r->append = false;
+    r->fd = -1;
+    r->file.cnt = 0;
+}
+
+typedef struct {
+    Redirect out;
+    Redirect err;
 } Redirects;
 
 static inline void resetRedirects(Redirects *r) {
-    r->stdoutAppend = false;
-    r->stderrAppend = false;
-    r->stdoutFD = -1;
-    r->stderrFD = -1;
-    r->stdoutFile.cnt = 0;
-    r->stderrFile.cnt = 0;
+    resetRedirect(&r->out);
+    resetRedirect(&r->err);
 }
 
 void printRedirects(const Redirects r);

@@ -6,30 +6,43 @@
 #include "pipelines.h"
 #include "shellbuiltins.h"
 
-void tearDownPipeLine(PipeLine *pipeLine) { resetPipeLine(pipeLine); }
+typedef struct {
+    pid_t *items;
+    size_t cnt, cap;
+} Pids;
+
+static Pids PIDS = {0};
+
+void tearDownPipeLine(PipeLine *pipeLine) {
+    resetPipeLine(pipeLine);
+    PIDS.cnt = 0;
+}
 
 void freePipeLine(PipeLine *pipeLine) {
     tearDownPipeLine(pipeLine);
     da_free(*pipeLine);
+    da_free(PIDS);
 }
 
 extern stringViews COMMAND_ARR;
 extern char *COMMAND[1025];
+extern char FPATH_BUF[PATH_MAX];
 
 void execPipeLine(const PipeLine pipeLine) {
-    static char FPATH_BUF[PATH_MAX] = {0};
-    stringView fpath = {FPATH_BUF, 0};
+    stringView fpath = svLit(FPATH_BUF, 0);
     int pfds[2] = {-1, -1};
     int prvFd = -1;
 
     for (size_t i = 0; i < pipeLine.cnt; i++) {
-        if (i < pipeLine.cnt - 1) pipe(pfds);
-
+        bool isLast = i < pipeLine.cnt - 1;
         PipeInfo info = pipeLine.items[i];
         stringView prog = COMMAND_ARR.items[info.offset];
         int type = typeXBuiltin(prog, &fpath);
 
+        if (isLast) pipe(pfds);
+
         pid_t pid = fork();
+        da_append(&PIDS, pid);
         if (pid < 0) {
             perror("fork");
             return;
@@ -37,7 +50,7 @@ void execPipeLine(const PipeLine pipeLine) {
 
         if (pid == 0) {
             if (prvFd != -1) dup2(prvFd, STDIN_FILENO);
-            if (i < pipeLine.cnt - 1) dup2(pfds[PIPE_WRITE], STDOUT_FILENO);
+            if (isLast) dup2(pfds[PIPE_WRITE], STDOUT_FILENO);
 
             if (pfds[PIPE_READ]) close(pfds[PIPE_READ]);
             if (pfds[PIPE_WRITE]) close(pfds[PIPE_WRITE]);
@@ -54,19 +67,16 @@ void execPipeLine(const PipeLine pipeLine) {
             execvp(fpath.items, COMMAND + info.offset);
             perror("execvp");
             _exit(1);
-            // execvp(fpath.items, COMMAND + info.offset);
-            // perror("execvp");
-            // _exit(1);
         }
 
         if (prvFd != -1) close(prvFd);
-        if (i < pipeLine.cnt - 1) {
+        if (isLast) {
             close(pfds[PIPE_WRITE]);
             prvFd = pfds[PIPE_READ];
         }
     }
 
-    for (size_t i = 0; i < pipeLine.cnt; i++) {
-        wait(NULL);
+    for (size_t i = 0; i < PIDS.cnt; i++) {
+        waitpid(PIDS.items[i], NULL, 0);
     }
 }

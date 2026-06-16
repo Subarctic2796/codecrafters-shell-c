@@ -5,6 +5,7 @@
 
 #include "common.h"
 #include "completion.h"
+#include "maps.h"
 #include "shellbuiltins.h"
 
 extern char COMMAND_BUFFER[COMMAND_BUFFER_MAX];
@@ -29,7 +30,7 @@ char *generator(const char *input, int state) {
     return NULL;
 }
 
-char *user_generator(const char *input, int state) {
+char *userGenerator(const char *input, int state) {
     static size_t i, len;
     if (state == 0) {
         i = 0;
@@ -59,16 +60,21 @@ char **completor(const char *input, int start, int end) {
     stringView prog = PARTS.items[0];
 
     // see if exists
-    bool found = false;
-    UserCompletion uc = {0};
-    for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-        uc = USER_COMPLETIONS.items[i];
-        if (stringsEqual(prog, uc.name)) {
-            found = true;
-            break;
-        }
-    }
-    if (!found) {
+    // bool found = false;
+    // UserCompletion uc = {0};
+    // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+    //     uc = USER_COMPLETIONS.items[i];
+    //     if (stringsEqual(prog, uc.name)) {
+    //         found = true;
+    //         break;
+    //     }
+    // }
+    // if (!found) {
+    //     return rl_completion_matches(input, rl_filename_completion_function);
+    // }
+
+    string path = {0};
+    if (!StrStrMapGet(&USER_COMPLETIONS, prog, &path)) {
         return rl_completion_matches(input, rl_filename_completion_function);
     }
 
@@ -79,15 +85,25 @@ char **completor(const char *input, int start, int end) {
         svTrim(svSlice(rlsv, 1 + prog.cnt, prog.cnt + curCompleted.cnt + 1));
     if (PARTS.cnt == 2) rest = prog;
 
+    // int len = snprintf(
+    //     NULL, 0, "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
+    //     rl_line_buffer, len_, uc.path.items, (int)prog.cnt, prog.items,
+    //     (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt,
+    //     rest.items);
+    // snprintf(COMMAND_BUFFER, len + 1,
+    //          "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
+    //          rl_line_buffer, len_, uc.path.items, (int)prog.cnt, prog.items,
+    //          (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt,
+    //          rest.items);
+
     int len = snprintf(
         NULL, 0, "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s",
-        rl_line_buffer, len_, uc.path.items, (int)prog.cnt, prog.items,
+        rl_line_buffer, len_, path.items, (int)prog.cnt, prog.items,
         (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt, rest.items);
     snprintf(COMMAND_BUFFER, len + 1,
              "COMP_LINE='%s' COMP_POINT=%d %s %.*s %.*s %.*s", rl_line_buffer,
-             len_, uc.path.items, (int)prog.cnt, prog.items,
-             (int)curCompleted.cnt, curCompleted.items, (int)rest.cnt,
-             rest.items);
+             len_, path.items, (int)prog.cnt, prog.items, (int)curCompleted.cnt,
+             curCompleted.items, (int)rest.cnt, rest.items);
 
     // run command
     FILE *p = popen(COMMAND_BUFFER, "r");
@@ -101,7 +117,7 @@ char **completor(const char *input, int start, int end) {
 
     if (USER_COMP_LIST.cnt == 0) return NULL;
 
-    return rl_completion_matches(input, user_generator);
+    return rl_completion_matches(input, userGenerator);
 }
 
 static void addExecutable(stringView exe) {
@@ -136,22 +152,23 @@ static inline void addExecutables(const size_t builtinsLen) {
 
 void setupCompletions(const size_t builtinsLen) {
     USER_COMP_LIST = (UserCompList){0};
+    USER_COMPLETIONS = (StrStrMap){0};
     addExecutables(builtinsLen);
     rl_attempted_completion_function = completor;
 }
 
 void tearDownCompletions() {
     // user completions
-    for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-        UserCompletion uc = USER_COMPLETIONS.items[i];
-        free_string(uc.name);
-        free_string(uc.path);
-    }
-    da_free(USER_COMPLETIONS);
+    // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+    //     UserCompletion uc = USER_COMPLETIONS.items[i];
+    //     free_string(uc.name);
+    //     free_string(uc.path);
+    // }
+    // da_free(USER_COMPLETIONS);
+    freeStrStrMap(&USER_COMPLETIONS);
 
     for (size_t i = 0; i < USER_COMP_LIST.cnt; i++) {
-        string comp = USER_COMP_LIST.items[i];
-        free_string(comp);
+        free_string(USER_COMP_LIST.items[i]);
     }
     da_free(USER_COMP_LIST);
     da_free(PARTS);
@@ -160,5 +177,6 @@ void tearDownCompletions() {
         free_string(EXECUTABLES.items[i]);
     }
     da_free(EXECUTABLES);
+
     rl_attempted_completion_function = NULL;
 }

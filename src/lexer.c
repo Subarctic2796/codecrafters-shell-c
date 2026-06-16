@@ -17,18 +17,16 @@ static inline bool match(Lexer *l, char expected) {
 
 static inline Token makeToken(const Lexer *l, TokenType type) {
     switch (type) {
-    case TOKEN_DOUBLE_QUOTE:
-    case TOKEN_SINGLE_QUOTE:
-        return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 2}};
-    case TOKEN_VAR_X:
-        return (Token){TOKEN_VAR_X,
-                       .lexeme = {l->start + 2, (l->cur - l->start) - 3}};
-    case TOKEN_VAR:
-        return (Token){TOKEN_VAR,
-                       .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
     case TOKEN_ESCAPED_CHAR:
         return (Token){TOKEN_IDENT,
                        .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
+    case TOKEN_DOUBLE_QUOTE:
+    case TOKEN_SINGLE_QUOTE:
+        return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 2}};
+    case TOKEN_VAR:
+        return (Token){type, .lexeme = {l->start + 1, (l->cur - l->start) - 1}};
+    case TOKEN_VAR_X:
+        return (Token){type, .lexeme = {l->start + 2, (l->cur - l->start) - 3}};
     case TOKEN_AMPERSAND:
     case TOKEN_PIPE:
     case TOKEN_DOUBLE_REDIRECT:

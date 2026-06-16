@@ -46,45 +46,58 @@ static int cdBuiltin(const stringViews cmd) {
     return 0;
 }
 
-UserCompletions USER_COMPLETIONS = {0};
+StrStrMap USER_COMPLETIONS = {0};
 
 static int completeBuiltin(const stringViews cmd) {
     stringView flag = cmd.items[0];
     if (stringsEqual(flag, svConst("-p"))) {
         stringView name = cmd.items[1];
-        for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-            UserCompletion uc = USER_COMPLETIONS.items[i];
-            if (stringsEqual(name, uc.name)) {
-                printf("complete -C '%.*s' %.*s\n", (int)uc.path.cnt,
-                       uc.path.items, (int)name.cnt, name.items);
-                return 0;
-            }
+        // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+        //     UserCompletion uc = USER_COMPLETIONS.items[i];
+        //     if (stringsEqual(name, uc.name)) {
+        //         printf("complete -C '%.*s' %.*s\n", (int)uc.path.cnt,
+        //                uc.path.items, (int)name.cnt, name.items);
+        //         return 0;
+        //     }
+        // }
+        string path = {0};
+        if (StrStrMapGet(&USER_COMPLETIONS, name, &path)) {
+            printf("complete -C '%.*s' %.*s\n", (int)path.cnt, path.items,
+                   (int)name.cnt, name.items);
+            return 0;
         }
 
         printf("complete: %.*s: no completion specification\n", (int)name.cnt,
                name.items);
         return 0;
     } else if (stringsEqual(flag, svConst("-C"))) {
-        UserCompletion uc = {stringCopy(cmd.items[1]),
-                             stringCopy(cmd.items[2])};
-        da_append(&USER_COMPLETIONS, uc);
+        // UserCompletion uc = {stringCopy(cmd.items[1]),
+        //                      stringCopy(cmd.items[2])};
+        // da_append(&USER_COMPLETIONS, uc);
+
+        string name = cmd.items[1];
+        if (!StrStrMapContains(&USER_COMPLETIONS, name)) {
+            name = stringCopy(cmd.items[1]);
+        }
+        StrStrMapSet(&USER_COMPLETIONS, name, stringCopy(cmd.items[2]));
         return 0;
     } else if (stringsEqual(flag, svConst("-r"))) {
         stringView name = cmd.items[1];
-        int idx = -1;
-        UserCompletion uc = {0};
-        for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
-            uc = USER_COMPLETIONS.items[i];
-            if (stringsEqual(name, uc.name)) {
-                idx = (int)i;
-                break;
-            }
-        }
-        if (idx == -1) return 0;
-
-        free_string(uc.name);
-        free_string(uc.path);
-        da_remove_unordered(&USER_COMPLETIONS, idx);
+        // int idx = -1;
+        // UserCompletion uc = {0};
+        // for (size_t i = 0; i < USER_COMPLETIONS.cnt; i++) {
+        //     uc = USER_COMPLETIONS.items[i];
+        //     if (stringsEqual(name, uc.name)) {
+        //         idx = (int)i;
+        //         break;
+        //     }
+        // }
+        // if (idx == -1) return 0;
+        //
+        // free_string(uc.name);
+        // free_string(uc.path);
+        // da_remove_unordered(&USER_COMPLETIONS, idx);
+        StrStrMapDelete(&USER_COMPLETIONS, name);
     }
     return 0;
 }
@@ -202,6 +215,22 @@ static int declareBuiltin(const stringViews cmd) {
     return 0;
 }
 
+static int typeBuiltin(const stringViews cmd) {
+    stringView fpath = svLit(FPATH_BUF, 0);
+    const stringView arg = cmd.items[0];
+    int type = typeXBuiltin(arg, &fpath);
+    switch (type) {
+    case -2: printf("%.*s: not found\n", (int)arg.cnt, arg.items); break;
+    case -1:
+        printf("%.*s is %s\n", (int)arg.cnt, arg.items, fpath.items);
+        break;
+    default:
+        printf("%.*s is a shell builtin\n", (int)arg.cnt, arg.items);
+        break;
+    }
+    return 0;
+}
+
 #define BUILTIN(name, fn) {svConst(name), fn}
 
 const Builtin BUILTINS[] = {
@@ -231,20 +260,4 @@ int typeXBuiltin(const stringView arg, stringView *fpath) {
         }
     }
     return -2;
-}
-
-static int typeBuiltin(const stringViews cmd) {
-    stringView fpath = svLit(FPATH_BUF, 0);
-    const stringView arg = cmd.items[0];
-    int type = typeXBuiltin(arg, &fpath);
-    switch (type) {
-    case -2: printf("%.*s: not found\n", (int)arg.cnt, arg.items); break;
-    case -1:
-        printf("%.*s is %s\n", (int)arg.cnt, arg.items, fpath.items);
-        break;
-    default:
-        printf("%.*s is a shell builtin\n", (int)arg.cnt, arg.items);
-        break;
-    }
-    return 0;
 }

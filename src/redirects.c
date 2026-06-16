@@ -4,57 +4,53 @@
 #include "common.h"
 #include "redirects.h"
 
+static inline void printRedirect(const Redirect r, const char *prefix) {
+    printf("%sAppend: %s\n", prefix, r.append ? "true" : "false");
+    printf("%sFD    : %d\n", prefix, r.fd);
+    printf("%sFile  : %.*s\n", prefix, (int)r.file.cnt, r.file.items);
+}
+
 void printRedirects(const Redirects r) {
-    printf("stdoutAppend: %s\n", r.stdoutAppend ? "true" : "false");
-    printf("stderrAppend: %s\n", r.stderrAppend ? "true" : "false");
-    printf("stdoutFD    : %d\n", r.stdoutFD);
-    printf("stderrFD    : %d\n", r.stderrFD);
-    printf("stdoutFile  : %.*s\n", (int)r.stdoutFile.cnt, r.stdoutFile.items);
-    printf("stderrFile  : %.*s\n", (int)r.stderrFile.cnt, r.stderrFile.items);
+    printRedirect(r.out, "stdout");
+    printRedirect(r.err, "stderr");
+}
+
+static inline void setupRedirect(Redirect *r, int fd) {
+    if (r->file.cnt == 0) return;
+
+    int flags = O_WRONLY | O_CREAT;
+    r->fd = dup(fd);
+    if (r->append) {
+        flags |= O_APPEND;
+    } else {
+        flags |= O_TRUNC;
+    }
+    int tmpfd = open(r->file.items, flags, 0644);
+    dup2(tmpfd, fd);
+    close(tmpfd);
 }
 
 void setupRedirects(Redirects *r) {
-    int flags = O_WRONLY | O_CREAT;
-    if (r->stdoutFile.cnt != 0) {
-        r->stdoutFD = dup(STDOUT_FILENO);
-        if (r->stdoutAppend) {
-            flags |= O_APPEND;
-        } else {
-            flags |= O_TRUNC;
-        }
-        int fd = open(r->stdoutFile.items, flags, 0644);
-        dup2(fd, STDOUT_FILENO);
-        close(fd);
-    }
-    if (r->stderrFile.cnt != 0) {
-        r->stderrFD = dup(STDERR_FILENO);
-        if (r->stderrAppend) {
-            flags |= O_APPEND;
-        } else {
-            flags |= O_TRUNC;
-        }
-        int fd = open(r->stderrFile.items, flags, 0644);
-        dup2(fd, STDERR_FILENO);
-        close(fd);
-    }
+    setupRedirect(&r->out, STDOUT_FILENO);
+    setupRedirect(&r->err, STDERR_FILENO);
+}
+
+static inline void tearDownRedirect(Redirect *r, int fd) {
+    if (r->fd == -1) return;
+    dup2(r->fd, fd);
+    close(r->fd);
 }
 
 void tearDownRedirects(Redirects *r) {
-    if (r->stdoutFD != -1) {
-        dup2(r->stdoutFD, STDOUT_FILENO);
-        close(r->stdoutFD);
-    }
-    if (r->stderrFD != -1) {
-        dup2(r->stderrFD, STDERR_FILENO);
-        close(r->stderrFD);
-    }
+    tearDownRedirect(&r->out, STDOUT_FILENO);
+    tearDownRedirect(&r->err, STDERR_FILENO);
     resetRedirects(r);
 }
 
 void freeRedirects(Redirects *r) {
     tearDownRedirects(r);
-    if (r->stdoutFile.cap != 0) da_free(r->stdoutFile);
-    if (r->stderrFile.cap != 0) da_free(r->stderrFile);
+    if (r->out.file.cap != 0) da_free(r->out.file);
+    if (r->err.file.cap != 0) da_free(r->err.file);
     *r = (Redirects){0};
     resetRedirects(r);
 }
